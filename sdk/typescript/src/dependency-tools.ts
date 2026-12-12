@@ -179,11 +179,11 @@ export async function resolveDependencies(options: DependencyResolution) {
             options.scope +
             ". Exclude " +
             JSON.stringify(options.excludePaths) +
-            ". Locate lockfiles and installed or vendored package roots together, including ignored directories. Batch each step in a short foreground script and wait for it to finish. For installed Python packages use importlib.metadata.distributions(path=[...]). Never read until a blank line. Print only counts and diagnostics.",
+            ". First locate installed and vendored source trees, including hidden and ignored directories. Inspect sample paths in each tree before scripting. Build an index from exact package versions to their local implementation files. Include unpacked source without binaries, such as Maven artifacts with a POM and source tree. Use the artifact's own coordinates, not its dependencies. Merge these releases with pinned application dependencies. Keep output to sample paths, counts and errors.",
           "Write only in " +
             JSON.stringify(basename(directory)) +
             " under the current directory. Create packages.json as an array of {ecosystem, name, version} for all pinned direct and transitive application dependencies. Determine exact versions from local lockfiles, manifests or installed metadata, never infer from ranges. Use npm, PyPI, Go, Maven (group:artifact), or crates.io. Use [] only if none.",
-          "Call match_dependencies once. Use local version metadata and filenames to fill only source in matches.json for all rows in bulk. Pick one readable, checkout-relative implementation file for that exact release. Skip metadata, declarations and tests. Leave null when unresolved. Do not read library bodies or search for vulnerable functions during setup.",
+          "Call match_dependencies once. Fill only source in matches.json from your index. Use a checkout-relative implementation file, never metadata, declarations or tests. For each unresolved match, check the installed directory itself. Python distribution names can differ from import names and dist.files can be empty without RECORD. Check sibling module directories against distribution metadata without importing them. Leave null unless you can verify the package and exact release. Do not read library bodies or search for vulnerable functions during setup.",
           "Call check_sources. Correct invalid paths and recheck only if needed. Finish immediately with counts only. Stop if OSV is unavailable.",
         ].join("\n"),
         leadToolOverrides(bridge.url),
