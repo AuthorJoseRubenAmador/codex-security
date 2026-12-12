@@ -179,7 +179,7 @@ export async function resolveDependencies(options: DependencyResolution) {
             options.scope +
             ". Exclude " +
             JSON.stringify(options.excludePaths) +
-            ". Locate lockfiles and installed or vendored package roots together, including ignored directories. Batch each step in a short local script. Print only counts and diagnostics.",
+            ". Locate lockfiles and installed or vendored package roots together, including ignored directories. Batch each step in a short foreground script and wait for it to finish. For installed Python packages use importlib.metadata.distributions(path=[...]). Never read until a blank line. Print only counts and diagnostics.",
           "Write only in " +
             JSON.stringify(basename(directory)) +
             " under the current directory. Create packages.json as an array of {ecosystem, name, version} for all pinned direct and transitive application dependencies. Determine exact versions from local lockfiles, manifests or installed metadata, never infer from ranges. Use npm, PyPI, Go, Maven (group:artifact), or crates.io. Use [] only if none.",
