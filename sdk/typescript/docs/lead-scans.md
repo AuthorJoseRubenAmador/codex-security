@@ -133,8 +133,8 @@ Try the [example with two callers](../../../evals/lead-scan/README.md).
 
 ## Read the combined report
 
-**Leads cannot edit or drop an in-scope Standard finding.** The SDK checks
-that a proposal cites an active alert and includes inline code evidence.
+**The SDK appends findings to Standard's draft.** It checks that each
+proposal cites an active alert and includes inline code evidence.
 After applying scope, it groups proposals with the same rule, source ranges,
 control anchor and instance. A matching title alone is insufficient.
 
@@ -144,6 +144,11 @@ model turn without tools. It asks whether the findings describe the same
 broken control and need the same fix. Two callers of one library can
 expose different bugs. If matching fails, the SDK warns and keeps the
 findings separate.
+
+An interrupted write can leave a saved checkpoint ahead of the draft.
+If they disagree, the SDK warns and skips the append so Standard can
+recover its work. With custom validation enabled, the scan stops before
+validating a stale draft.
 
 - **New issue.** The SDK appends the finding to `findings.json` with
   `provenance.lead`.

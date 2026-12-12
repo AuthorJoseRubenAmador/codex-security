@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { contractHelper } from "./bundled-plugin.js";
 import type { JsonObject } from "./config.js";
 import { deriveFindingIdentity, readScanFile } from "./contract.js";
-import { errorMessage } from "./errors.js";
+import { IncompleteScanError, errorMessage } from "./errors.js";
 import type { Finding } from "./models.js";
 import { matchScanFindingsInternal } from "./scan-comparison.js";
 import { workbenchArgs } from "./workbench-arguments.js";
@@ -125,25 +125,39 @@ async function readDraft({ scanDir, signal }: LeadDraft) {
 }
 
 async function writeDraft(
-  { scanDir, scanId, signal, workbench }: LeadDraft,
+  options: LeadDraft,
   expectedDraftDigest: string,
   merged: JsonObject,
 ) {
+  const { scanDir, scanId, signal, workbench } = options;
   const artifactPath = `drafts/${randomUUID()}.json`;
   const draftPath = join(scanDir, artifactPath);
   await workbench(
     workbenchArgs("save-artifact", { artifactRoot: scanDir, artifactPath }),
-    JSON.stringify(merged),
+    JSON.stringify({ ...merged, requireMatchingCheckpoint: true }),
   );
   try {
     signal?.throwIfAborted();
-    await workbench(
+    const result = await workbench(
       workbenchArgs("write-scan-draft", {
         scanId,
         draftPath,
         expectedDraftDigest,
       }),
     );
+    if (result["status"] === "checkpoint_conflict") {
+      // Custom validation rewrites the draft before normal recovery can run.
+      const conflict = "The Standard draft and its saved checkpoint disagree.";
+      if (options.customValidation)
+        throw new IncompleteScanError(
+          `${conflict} Cannot validate a stale draft.`,
+        );
+      options.warn?.(
+        `${conflict} Skipped lead findings to recover Standard's work.`,
+      );
+      return false;
+    }
+    return true;
   } finally {
     await rm(draftPath, { force: true }).catch(() => {});
   }
@@ -259,6 +273,5 @@ export async function appendLeadFindings(
     };
   }
   helper.parseCanonicalScanDraft({ scanId, ...merged });
-  await writeDraft(options, expectedDraftDigest, merged);
-  return true;
+  return writeDraft(options, expectedDraftDigest, merged);
 }

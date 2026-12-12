@@ -1,5 +1,11 @@
 import { expect, mock, test } from "bun:test";
-import { appendFile, mkdir, readFile } from "node:fs/promises";
+import {
+  appendFile,
+  mkdir,
+  readFile,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { deriveFindingIdentity, loadContract } from "../src/contract.js";
 import { appendLeadFindings } from "../src/lead-findings.js";
@@ -161,6 +167,31 @@ test("alert review appends distinct findings to Standard and seals both together
     lead.title,
   );
   expect(await appendLeadFindings(review, [distinct])).toBe(false);
+  expect(review.warn).toHaveBeenCalledTimes(1);
+});
+
+test("a newer checkpoint survives an interrupted Standard draft write", async () => {
+  await using tmp = await scopedTemporaryDirectory("codex-security-draft-");
+  const review = await standardDraft(tmp.path);
+  const file = join(review.scanDir, "findings.json");
+  const previous = await readFile(file);
+
+  // Simulate a write interrupted after accepting the head, before replacing findings.json.
+  await appendLeadFindings(review, [review.distinct]);
+  await writeFile(file, previous);
+  await utimes(file, 1, 1);
+
+  await expect(
+    appendLeadFindings({ ...review, customValidation: true }, [
+      review.repeated,
+    ]),
+  ).rejects.toThrow("Cannot validate a stale draft");
+  const appended = await appendLeadFindings(review, [review.repeated]);
+  expect((await review.seal()).findings.findings).toEqual([
+    review.standard,
+    expect.objectContaining(review.distinct),
+  ]);
+  expect(appended).toBe(false);
   expect(review.warn).toHaveBeenCalledTimes(1);
 });
 

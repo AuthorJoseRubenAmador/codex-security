@@ -960,6 +960,22 @@ def save_scan_artifact(db: Any, connection: Any, args: Any) -> dict[str, Any]:
     return {"scanId": scan_id, "path": str(scan_dir / output)}
 
 
+def _append_coverage(scan_dir: Path, scan_id: str) -> dict[str, Any] | None:
+    _, current = _read_saved_parent_result(scan_dir, scan_id)
+    coverage = current["reviewState"]
+    # An interrupted write can advance the head before replacing findings.json.
+    # Let normal completion reconcile competing drafts before either is lost.
+    if not os.path.lexists(scan_dir / "checkpoint-head.json"):
+        return coverage
+    head, _, _ = _read_saved_result(scan_dir, "checkpoint-head.json", scan_id)
+    saved, _, _ = _read_saved_result(scan_dir, f"checkpoints/{head['checkpoint']}", scan_id)
+    # The inline review omits recovery metadata such as the inventory strategy.
+    original = {**coverage, **saved["reviewState"]}
+    for draft in (current, saved):
+        draft["reviewState"] = checkpoint_review_state(draft["reviewState"])
+    return original if saved == current else None
+
+
 def write_scan_draft(db: Any, connection: Any, args: Any) -> dict[str, Any]:
     """Publish a staged draft for the current continuation of a running, unsealed scan.
 
@@ -997,6 +1013,11 @@ def write_scan_draft(db: Any, connection: Any, args: Any) -> dict[str, Any]:
             draft["findings"],
             draft.get("reviewState", draft.get("coverage")),
         )
+        if draft.get("requireMatchingCheckpoint"):
+            original = _append_coverage(scan_dir, scan_id)
+            if original is None:
+                return {"scanId": scan_id, "status": "checkpoint_conflict"}
+            coverage = {**original, **coverage}
         manifest["scan"]["reviewState"] = checkpoint_review_state(coverage)
         manifest["scan"].pop("coverageRef", None)
         binding = db.workbench_completion_binding(scan, db.now())
