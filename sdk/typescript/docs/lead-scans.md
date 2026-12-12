@@ -19,7 +19,7 @@ For a verdict on one advisory, use [`cs exploitability check`](dependency-exploi
 
 You can combine both flags and repeat `--leads` for additional SARIF files.
 To reuse the same inputs, save them in
-[`scan.inputs`](../../../docs/project-configuration.md#settings). A dry run
+[`scan.inputs`](https://github.com/openai/codex-security/blob/main/docs/project-configuration.md#settings). A dry run
 previews SARIF paths, hashes and active alert counts offline. Dependency
 checks stay pending until you run the scan.
 
@@ -163,9 +163,10 @@ model and skips dependency setup, including OSV and EPSS downloads.
 
 Reviewers check whether scoped code can trigger active `fail` (default)
 or `review` results at any severity. The scanner skips absent results and
-accepted suppressions. Invalid SARIF stops the scan. Rules, metadata and
-embedded code can reach your model provider.
-Try the [example with two callers](../../../evals/lead-scan/README.md).
+accepted suppressions. Malformed JSON and unsupported SARIF versions
+stop the scan. Rules, metadata and embedded code can reach your model
+provider.
+Try the [example with two callers](https://github.com/openai/codex-security/blob/main/evals/lead-scan/README.md).
 
 ## Read the combined report
 
@@ -210,7 +211,7 @@ jq '.scan.extensions.corroboratingLeads // {}' scan-manifest.json
 [Custom validation](cli.md#custom-validation), if requested, can revise or
 dismiss either team's findings before sealing. Matching can miss duplicates,
 and an unreported alert is inconclusive. See the
-[benchmark results and limitations](../../../evals/lead-scan/RESULTS.md).
+[benchmark results and limitations](https://github.com/openai/codex-security/blob/main/evals/lead-scan/RESULTS.md).
 
 [Resume](cli.md#resuming-an-interrupted-scan) keeps the deadline and
 checks SARIF hashes. If OSV is unavailable during resume, retry the same

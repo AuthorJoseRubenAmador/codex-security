@@ -5,11 +5,44 @@ needs to know whether a user can trigger the flaw through a real call
 site. Can a separate team use those alerts to find bugs that ordinary
 review misses?
 
-## Comparison
+## Source review on an earlier prototype
 
-This benchmark used an earlier scanner that asked a model to identify
-dependency versions. The current [`--include-dependencies` workflow](../../sdk/typescript/docs/lead-scans.md#match-dependency-advisories)
+We ran each setting once on the same 15 applications, with local
+dependency sources and fixed OSV and EPSS data. These 75 scans used
+the default reasoning effort with no benchmark time or cost cap. The
+prototype used a model to locate dependencies. The current
+[`--include-dependencies` workflow](../../sdk/typescript/docs/lead-scans.md#match-dependency-advisories)
 reads installed and vendored package metadata directly.
+
+Two reviewers independently checked anonymized reports against source.
+Both had to agree that the application could trigger the issue. We
+counted duplicate reports once per scan. Severity came from the scanner.
+
+| Setting | Ordinary | Added by Leads | Total | High or critical | Estimated cost change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Upstream Standard | 75 | 0 | 75 | 39 | +11.3% |
+| Prototype Standard | 84 | 0 | 84 | 48 | Baseline |
+| Leads +20% | 80 | 22 | 102 | 56 | +9.6% |
+| Leads +50% | 57 | 17 | 74 | 48 | +36.8% |
+| Leads +100% | 82 | 26 | 108 | 65 | +41.7% |
+
+At 20%, the extra team added 22 issues across 10 of 15 applications.
+The overall gain over a separate Standard scan was 18 because the
+ordinary team found four fewer issues. At 50%, the extra team added
+17 issues, yet the total fell below Standard. Each setting started a
+fresh scan, so ordinary findings can vary.
+
+These counts measure source support. We did not reproduce exploits in
+this comparison. One run per application leaves considerable uncertainty.
+Cost changes use the lower estimate for recorded usage relative to
+prototype Standard. Some usage records were incomplete.
+
+## Earlier sandbox evaluation
+
+A separate experiment tested whether a sandbox could reproduce the
+reported effects. It used a different prototype, scan budget and
+grading method. Its scores cannot be compared directly with the table
+above.
 
 We selected 25 self-hostable applications with public source and a
 commercial offering. Six use Python, six JavaScript, seven TypeScript
@@ -23,7 +56,7 @@ investigation target and $12 estimated spending limit constant. Setup
 and reporting take additional time. Actual usage can exceed the estimate.
 
 - **Upstream** runs Standard on the base revision.
-- **Standard** runs the same command on this branch.
+- **Standard** runs the same command on the prototype revision.
 - **Leads** reviews dependency alerts. We test the default of 20% and
   two larger teams with `--lead-workers=50%` and `--lead-workers=100%`.
   The percentage sets a team allowance. The Leads coordinator counts as
@@ -42,7 +75,7 @@ The first check catches changes during merging. It cannot tell us how
 the ordinary team would have behaved without the tool that announces
 its size. Independent runs help measure that difference.
 
-## How a finding earns credit
+### How a finding earns credit in the sandbox
 
 We pool reports by application and hide the setting, pass, reviewer and
 price. We group claims that share a broken control, attacker requirements
@@ -65,7 +98,7 @@ supports. This approach can miss real bugs that need a full deployment
 or a sustained workload. The application set, reports and tests stay
 private.
 
-## How to read the numbers
+### Counting reproduced issues
 
 Count each reproduced defect once per scan and once across all five
 passes when measuring distinct discoveries. An alert that corroborates

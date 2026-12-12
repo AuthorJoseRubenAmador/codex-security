@@ -1382,7 +1382,7 @@ To [check alerts alongside a local Standard scan](lead-scans.md), use
 `--include-dependencies` to match local package versions against OSV or
 `--leads <file.sarif>` to supply a SARIF 2.1.0 report. You can combine both
 flags and repeat `--leads` for additional files. Command-line sources replace
-the [`scan.inputs` list](../../../docs/project-configuration.md#settings).
+the [`scan.inputs` list](https://github.com/openai/codex-security/blob/main/docs/project-configuration.md#settings).
 
 ```sh
 cs scan . --leads ../results.sarif
@@ -1419,7 +1419,7 @@ Both policies stop on OSV archive failures.
 
 A dry run previews SARIF counts and hashes offline. Dependency checks stay
 pending. To skip dependency preparation entirely, pass only a SARIF report.
-Invalid SARIF always stops the scan.
+The scanner rejects unreadable reports, malformed JSON and unsupported SARIF versions.
 
 ### Configure deep scans
 
