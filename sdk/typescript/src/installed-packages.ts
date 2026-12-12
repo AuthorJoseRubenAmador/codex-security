@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -52,11 +53,20 @@ export async function installedPackages({
     const directory = directories.pop()!;
     const entries = await readdir(join(repository, directory), {
       withFileTypes: true,
+      // Preserve POSIX filename bytes. Bun drops Dirent metadata in buffer mode.
+      encoding: process.platform === "win32" ? "utf8" : "latin1",
     }).catch(unreadable);
     entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     for (const entry of entries) {
-      if (entry.name === ".git" || entry.name === ".svn") continue;
-      const path = directory ? directory + "/" + entry.name : entry.name;
+      let name = entry.name;
+      if (process.platform !== "win32" && /[^\x00-\x7f]/u.test(name)) {
+        const bytes = Buffer.from(name, "latin1");
+        // A replacement character could redirect the next lookup to a symlink.
+        if (!isUtf8(bytes)) continue;
+        name = bytes.toString();
+      }
+      if (name === ".git" || name === ".svn") continue;
+      const path = directory ? directory + "/" + name : name;
       if (excludePaths.some((root) => isWithin(root, path))) continue;
       if (entry.isDirectory()) {
         directories.push(path);

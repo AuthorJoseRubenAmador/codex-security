@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdir, readdir, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join, posix } from "node:path";
 import {
   matchDependencies,
@@ -9,6 +9,7 @@ import {
   resolveDependencies,
   type DependencyResolution,
 } from "../src/dependency-tools.js";
+import { installedPackages } from "../src/installed-packages.js";
 import { readJson, writeJson } from "./support/json.js";
 import { osvArchive, toolServer } from "./support/lead-tools.js";
 import { scopedTemporaryDirectory } from "./support/temporary-directories.js";
@@ -214,6 +215,38 @@ test("matches only installed copies and preserves every location for source revi
   await writeFile(join(repository, source), "module.exports = {}");
   await expect(resolveDependencies(options)).rejects.toThrow("npm:codec@1.0.0");
 });
+
+test.skipIf(process.platform !== "linux")(
+  "an invalid UTF-8 directory cannot redirect inventory through a symlink",
+  async () => {
+    await using tmp = await scopedTemporaryDirectory("codex-security-pins-");
+    const metadata = "node_modules/codec/package.json";
+    const pin = { name: "codec", version: "1.0.0" };
+    for (const directory of ["excluded", "real-\uFFFD"]) {
+      const path = join(tmp.path, directory, metadata);
+      await mkdir(dirname(path), { recursive: true });
+      await writeJson(path, pin);
+    }
+    await symlink("excluded", join(tmp.path, "alias-\uFFFD"));
+    const raw = Buffer.concat([
+      Buffer.from(join(tmp.path, "alias-")),
+      Buffer.from([0xff]),
+    ]);
+    await mkdir(raw);
+    try {
+      const packages = await installedPackages({
+        repository: tmp.path,
+        excludePaths: ["excluded"],
+        signal: new AbortController().signal,
+      });
+      expect(packages).toEqual([
+        { ecosystem: "npm", ...pin, locations: ["real-\uFFFD/" + metadata] },
+      ]);
+    } finally {
+      await rm(raw, { recursive: true });
+    }
+  },
+);
 
 test("a lockfile without local packages costs no OSV request or model turn", async () => {
   await using tmp = await scopedTemporaryDirectory("codex-security-lock-");
