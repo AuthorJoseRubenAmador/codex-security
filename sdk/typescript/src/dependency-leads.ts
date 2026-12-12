@@ -17,6 +17,7 @@ export const packagePin = z.object({
   version: z.string().trim().min(1),
 });
 export type PackagePin = z.infer<typeof packagePin>;
+export type InstalledPackage = PackagePin & { locations: string[] };
 export type LeadRequest = (url: string, init: RequestInit) => Promise<Response>;
 
 // Download by ecosystem so private package names and versions stay local.
@@ -55,13 +56,13 @@ async function* fetchAdvisories(
     // An OSV 401 or 403 is a lead input failure, not a model authentication error.
     throw new ConfigurationError(
       `Could not load OSV advisories for ${ecosystem} (${errorMessage(error)}). ` +
-        "To use a SARIF 2.1.0 report, replace --leads=dependencies with --leads ./advisories.sarif and omit --on-lead-resolution-failure.",
+        "To use a SARIF 2.1.0 report, replace --include-dependencies with --leads ./advisories.sarif and omit --on-lead-resolution-failure.",
       { cause: error },
     );
   }
 }
 
-function packageKey({ ecosystem, name }: DependencyPackage) {
+export function packageKey({ ecosystem, name }: DependencyPackage) {
   return ecosystem + ":" + (ecosystem === "PyPI" ? pythonName(name) : name);
 }
 
@@ -75,23 +76,16 @@ export interface DependencyAlert {
 interface MatchedAdvisory {
   key: string;
   record: z.infer<typeof osvLeadRecord>;
-  entries: { severity: string; symbols: string[]; pins: PackagePin[] }[];
+  entries: { severity: string; symbols: string[]; pins: InstalledPackage[] }[];
 }
 
 export async function matchDependencies(
-  pins: PackagePin[],
+  pins: InstalledPackage[],
   signal: AbortSignal,
   request: LeadRequest = fetch,
 ) {
-  const releases = new Map<string, Map<string, PackagePin>>();
-  for (const pin of pins) {
-    const key = packageKey(pin);
-    const versions = releases.get(key) ?? new Map<string, PackagePin>();
-    if (!versions.has(pin.version)) versions.set(pin.version, pin);
-    releases.set(key, versions);
-  }
-
-  const matches = new Set<PackagePin>();
+  const releases = Map.groupBy(pins, packageKey);
+  const matches = new Set<InstalledPackage>();
   const advisories: MatchedAdvisory[] = [];
   const ecosystems = new Set(pins.map((pin) => pin.ecosystem));
   for (const ecosystem of [...ecosystems].sort()) {
@@ -112,7 +106,7 @@ export async function matchDependencies(
         const highSeverity = severity === "CRITICAL" || severity === "HIGH";
         const unratedWithSymbols = severity === "UNRATED" && symbols.length > 0;
         if (!highSeverity && !unratedWithSymbols) continue;
-        const affected = [...versions.values()].filter((pin) =>
+        const affected = versions.filter((pin) =>
           affectedByOsvEntry(ecosystem, pin.version, entry),
         );
         if (!affected.length) continue;
@@ -126,14 +120,14 @@ export async function matchDependencies(
 
   return {
     matches: [...matches],
-    alerts: (sources: Map<PackagePin, string>) =>
+    alerts: (sources: Map<InstalledPackage, string>) =>
       dependencyAlerts(advisories, sources),
   };
 }
 
 function dependencyAlerts(
   advisories: MatchedAdvisory[],
-  sources: Map<PackagePin, string>,
+  sources: Map<InstalledPackage, string>,
 ) {
   const results = new Map<string, DependencyAlert>();
   for (const { key, record, entries } of advisories) {
@@ -145,7 +139,11 @@ function dependencyAlerts(
         const source = sources.get(pin);
         if (!source) continue;
         versions.add(pin.version);
-        matches.push({ version: pin.version, source });
+        matches.push({
+          version: pin.version,
+          source,
+          locations: pin.locations,
+        });
       }
       if (matches.length) affected.push({ severity, matches, symbols });
     }

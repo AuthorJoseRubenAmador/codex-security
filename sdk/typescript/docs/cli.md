@@ -1378,16 +1378,17 @@ not to planning, result matching, or the total campaign.
 
 ### Review alerts in Standard
 
-Use [`--leads`](lead-scans.md) to check alerts alongside a local Standard scan.
-Pass a SARIF 2.1.0 file or use `dependencies` to check the pinned versions
-Codex finds against OSV. Repeat the flag to combine sources. Command-line
-sources replace the [`scan.inputs` list](../../../docs/project-configuration.md#settings).
+To [check alerts alongside a local Standard scan](lead-scans.md), use
+`--include-dependencies` to match local package versions against OSV or
+`--leads <file.sarif>` to supply a SARIF 2.1.0 report. You can combine both
+flags and repeat `--leads` for additional files. Command-line sources replace
+the [`scan.inputs` list](../../../docs/project-configuration.md#settings).
 
 ```sh
 cs scan . --leads ../results.sarif
-cs scan . --leads=dependencies --lead-workers 0%
-cs scan . --leads=dependencies --on-lead-resolution-failure=fail
-cs scan . --leads=dependencies --leads ../results.sarif --dry-run --json
+cs scan . --include-dependencies
+cs scan . --include-dependencies --on-lead-resolution-failure=fail
+cs scan . --include-dependencies --leads ../results.sarif --dry-run --json
 ```
 
 When usable alerts remain, Standard reports only its planned worker count.
@@ -1402,13 +1403,17 @@ review alerts alone. The [combined report](lead-scans.md#read-the-combined-repor
 adds new findings and cites alerts that support existing ones. Leads cannot
 change a Standard finding.
 
-With `--leads=dependencies`, Codex first looks for exact versions and
-[local source](lead-scans.md#prepare-local-source). Setup, both reviews and
-matching share `--max-cost`. The `--max-time` allowance starts after setup.
-Codex never downloads or installs packages. Before Standard discovery,
-the CLI reports on stderr how many matched package versions have readable
-local source, even with `--json`. By default,
-`--on-lead-resolution-failure=warn` lists and skips versions without it.
+With `--include-dependencies`, Codex reads exact versions from
+[installed and vendored packages](lead-scans.md#match-dependency-advisories)
+in the checkout. It skips lockfiles and never downloads or installs packages.
+Setup, both reviews and matching share `--max-cost`. The `--max-time`
+allowance starts after setup.
+
+Before Standard discovery, the CLI reports how many distinct versions it
+found, how many matched an advisory and how many matches have
+[local source](lead-scans.md#prepare-local-source). These counts go to
+stderr even with `--json`. By default,
+`--on-lead-resolution-failure=warn` lists and skips matches without source.
 Use `fail` to stop before Standard discovery if any match lacks source.
 Both policies stop on OSV archive failures.
 
@@ -2950,8 +2955,8 @@ can run it at a time. If the connection fails after the session is saved, the CL
 prints the resume command. Work since the last checkpoint may need to be repeated.
 Use `scans rerun` for canceled or failed scans, including authentication failures.
 For custom validation, rerun with the original validation instructions.
-For `--leads`, resume reuses the saved settings and checks supplied SARIF
-hashes. Codex [resolves dependencies](lead-scans.md#match-dependency-advisories)
+For `--leads`, resume checks the hashes of supplied SARIF files. With
+`--include-dependencies`, Codex [resolves dependencies](lead-scans.md#match-dependency-advisories)
 again from the current checkout if needed. Use `scans rerun` after editing
 local package files because resume does not check them for changes.
 

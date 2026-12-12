@@ -205,11 +205,13 @@ See [owner suggestions](../sdk/typescript/docs/cli.md#scan-options-and-output) f
 supported scan types, cost-limit behavior, and the saved report.
 
 To reuse [alert sources](../sdk/typescript/docs/lead-scans.md) in local
-Standard scans, list them in a trusted project file. With `dependencies`,
-Codex checks the pinned versions it finds against OSV and locates
+Standard scans, list them in a trusted project file. The `dependencies`
+entry corresponds to `--include-dependencies` on the command line. Codex
+checks [installed and vendored versions](../sdk/typescript/docs/lead-scans.md#match-dependency-advisories)
+against OSV and looks for matching
 [implementation files](../sdk/typescript/docs/lead-scans.md#prepare-local-source)
-in the checkout. This step counts toward the cost limit. The scanner never downloads
-or installs packages.
+in the checkout. Setup counts toward the cost limit. The scanner never
+downloads or installs packages.
 
 ```yaml
 scan:
@@ -230,11 +232,15 @@ local source. Other leads and supplied SARIF reports stay active. Choose
 policies stop on OSV archive failures or invalid SARIF. Omit this setting
 for SARIF-only scans.
 
-Paths resolve relative to the project file. Use `./dependencies` for a file
-literally named `dependencies`. Command-line `--leads` values replace the
-list and resolve from the current working directory. A SARIF-only override
-also clears the dependency policy. Use `--lead-workers` to override the
-percentage or `--on-lead-resolution-failure` to override the policy.
+Paths in `scan.inputs` resolve relative to the project file. Use
+`./dependencies` for a SARIF file literally named `dependencies`.
+On the command line, `--leads` always takes a file path relative to the
+current working directory or an absolute path.
+
+Passing `--include-dependencies`, `--leads` or both replaces the entire list.
+A SARIF-only override also clears the dependency policy. Use `--lead-workers`
+to override the percentage or `--on-lead-resolution-failure` to override
+the policy.
 
 Patching, PR creation, publication, post-scan prompt files, and machine-specific
 plugin or Python selection remain explicit CLI/SDK inputs.
@@ -308,7 +314,7 @@ The resolver maps file keys to the existing SDK options:
 | `scan.scope.diff`                         | `target: DiffTarget.refs(...)`        | `--diff`, `--head`                                   |
 | `scan.scope.working_tree`                 | `target: DiffTarget.workingTree(...)` | `--working-tree`, `--base`                           |
 | `scan.exclude_paths`                      | `excludePaths`                        | `--exclude-path`                                     |
-| `scan.inputs`                             | `leadSources`                         | `--leads`                                            |
+| `scan.inputs`                             | `leadSources`                         | `--include-dependencies`, `--leads`                  |
 | `scan.lead_workers`                       | `leadWorkers`                         | `--lead-workers`                                     |
 | `scan.on_lead_resolution_failure`         | `onLeadResolutionFailure`             | `--on-lead-resolution-failure`                       |
 | `scan.knowledge_base`                     | `knowledgeBasePaths`                  | `--knowledge-base`                                   |

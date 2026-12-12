@@ -497,7 +497,7 @@ export interface ScanOptions extends ScanSettings {
   onAuthentication?: (authentication: ScanAuthentication) => void;
   onTrustedAccessStatus?: (status: ScanTrustedAccessStatus) => void;
   onScanStarted?: () => void;
-  /** Matched package versions and how many have readable local source. */
+  /** Installed versions, OSV matches and matches with readable local source. */
   onDependencySources?: (counts: DependencySourceCounts) => void;
   onReconnect?: (
     attempt: number,

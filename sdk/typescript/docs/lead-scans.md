@@ -1,28 +1,30 @@
 # Check alerts during a Standard scan
 
-Two applications pin the same vulnerable decoder. One decodes only bundled
+Two applications use the same vulnerable decoder. One decodes only bundled
 assets. The other accepts user uploads. Can an attacker reach the flaw?
 
-Add `--leads` to investigate that question alongside a local Standard scan.
+Use `--include-dependencies` to investigate that question alongside a local
+Standard scan. If you already have alerts, pass a SARIF file with `--leads`.
 A separate team checks the alerts while Standard reviews the application.
 
 ## Choose a workflow
 
-| Goal                                                                 | Command                              |
-| -------------------------------------------------------------------- | ------------------------------------ |
-| Find bugs across the application                                     | `cs scan .`                          |
-| Check [pinned dependencies with local source](#prepare-local-source) | `cs scan . --leads=dependencies`     |
-| Investigate alerts in a [SARIF report](#review-a-sarif-report)       | `cs scan . --leads ../results.sarif` |
+| Goal                                                           | Command                              |
+| -------------------------------------------------------------- | ------------------------------------ |
+| Find bugs across the application                               | `cs scan .`                          |
+| Check [dependencies with local source](#prepare-local-source)  | `cs scan . --include-dependencies`   |
+| Investigate alerts in a [SARIF report](#review-a-sarif-report) | `cs scan . --leads ../results.sarif` |
 
 For a verdict on one advisory, use [`cs exploitability check`](dependency-exploitability.md).
 
-Repeat `--leads` to combine inputs or save them in
-[`scan.inputs`](../../../docs/project-configuration.md#settings). Preview
-SARIF paths, hashes and active alert counts offline. Dependency checks
-stay pending until you run the scan.
+You can combine both flags and repeat `--leads` for additional SARIF files.
+To reuse the same inputs, save them in
+[`scan.inputs`](../../../docs/project-configuration.md#settings). A dry run
+previews SARIF paths, hashes and active alert counts offline. Dependency
+checks stay pending until you run the scan.
 
 ```sh
-cs scan . --leads=dependencies --leads ../results.sarif --dry-run --json
+cs scan . --include-dependencies --leads ../results.sarif --dry-run --json
 ```
 
 ## Run both reviews in parallel
@@ -64,41 +66,75 @@ Setup, both reviews and matching share `--max-cost`. The
 
 ## Match dependency advisories
 
-`--leads=dependencies` looks for exact direct and transitive versions in
-local lockfiles and installed metadata. It checks the versions it finds
-against OSV for npm, PyPI, Go, Maven and crates.io. It uses the publisher’s
+`--include-dependencies` checks installed and vendored packages in the
+checkout. The SDK builds the inventory without a model. It searches
+hidden and Git-ignored directories, skips excluded paths and doesn't
+follow directory links. A lockfile or a dependency declaration in the
+application's manifest is insufficient, even with an exact version.
+
+For example, an application might request `decoder@^2.0.0`. If the
+installed decoder's `package.json` says `2.3.1` and a nested copy says
+`2.4.0`, the SDK checks both versions against OSV. It counts multiple
+copies of the same release once.
+
+The SDK recognizes these forms of package metadata.
+
+- **npm** — `package.json` in `node_modules` or `vendor`, including
+  scoped packages and nested copies.
+- **PyPI** — `METADATA` in `*.dist-info` or `*.egg-info`, and
+  `PKG-INFO` in `*.egg-info`.
+- **Go** — versioned modules in `vendor/modules.txt` with at least one
+  vendored package.
+- **crates.io** — `Cargo.toml` in vendored crates or a local
+  `registry/src` tree.
+- **Maven** — `pom.xml` under `vendor` or `.m2/repository`, and
+  `pom.properties` under `META-INF/maven`, including inside JARs.
+
+Packages with missing or unrecognized metadata can go undetected.
+For each exact release, the scanner checks the publisher's
 `database_specific.severity` label on the affected package or advisory.
-High and Critical labels qualify. Without a label, an entry qualifies only
-if it names affected functions. The scanner does not calculate a severity
-label from a CVSS vector.
+High and Critical labels qualify. Without a label, an entry qualifies
+only if it names affected functions. The scanner does not calculate a
+severity label from a CVSS vector.
 
 The scanner downloads public archives by ecosystem from
 `osv-vulnerabilities.storage.googleapis.com` and matches versions locally.
 It sends no package names or versions to OSV and never installs or downloads
-packages. An unavailable archive stops the scan.
+packages. An unavailable archive stops the scan. To use alerts you already
+have, run `cs scan . --leads ../results.sarif` without `--include-dependencies`.
 
 ### Prepare local source
 
-Keep the matching release in the checkout, for example in `node_modules`
-or a vendored directory. The CLI reports how many matched versions have
-readable source outside excluded paths. By default, it warns and skips
-versions without usable source. To stop before Standard in that case, run
+Keep source for the installed releases in the checkout. For example, a
+JAR can identify a release, but the agent also needs readable source for
+that release. The agent looks for implementation files only for versions
+that matched an advisory.
+
+The CLI reports how many distinct versions it found, how many matched
+and how many matches have readable source. If it found no packages,
+check that the checkout contains the installed dependencies or
+[supply a SARIF report](#review-a-sarif-report).
+
+By default, the scan warns and skips matches without usable source.
+To stop before Standard if any match lacks source, run
 
 ```sh
-cs scan . --leads=dependencies --on-lead-resolution-failure=fail
+cs scan . --include-dependencies --on-lead-resolution-failure=fail
 ```
 
-A readable file alone doesn't prove which release the application uses.
-Reviewers check the version and cite lines in **both the in-scope caller
-and the affected implementation**. They trace attacker-controlled input
-through the caller's options and guards to the advisory's trigger.
+The SDK verifies that the selected file is readable, inside the checkout
+and outside excluded paths. It relies on the agent to identify the correct
+implementation. Reviewers check which copy the application calls and cite
+lines in **both the in-scope caller and the affected implementation**.
+They trace attacker-controlled input through the caller's options and
+guards to the advisory's trigger.
 
 For the decoder, could a small upload exhaust memory despite size limits
 and cleanup? If the upload handlers are in `src/uploads`, focus both
 reviews there.
 
 ```sh
-cs scan . --path src/uploads --leads=dependencies
+cs scan . --path src/uploads --include-dependencies
 ```
 
 ### Prioritize dependency alerts with EPSS

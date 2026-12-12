@@ -22,7 +22,7 @@
           "enum": ["standard", "deep"]
         },
         "inputs": {
-          "description": "Pass a SARIF 2.1.0 file or use dependencies to have Codex find pinned versions and check them against OSV within the scan budget. Repeat to combine sources.",
+          "description": "List SARIF 2.1.0 files. Include 'dependencies' to check local package versions against OSV.",
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
         },
@@ -33,7 +33,7 @@
         },
         "on_lead_resolution_failure": {
           "default": "warn",
-          "description": "If a matched version lacks readable local source, warn and skip it (default) or fail before Standard review. Requires --leads=dependencies.",
+          "description": "If a matched version lacks readable local source, warn and skip it (default) or fail before Standard review. Requires --include-dependencies or dependencies in scan.inputs.",
           "type": "string",
           "enum": ["fail", "warn"]
         },

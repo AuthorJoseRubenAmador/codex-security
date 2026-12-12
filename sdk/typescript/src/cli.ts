@@ -5862,7 +5862,10 @@ export async function main(
             "standard runs one scan; deep repeats discovery across workers for repository/path targets (default: standard).",
           ),
           leads: optionalRepeatedValue("--leads").describe(
-            ScanSettingsSchema.shape.leadSources.description!,
+            "Review alerts from a SARIF 2.1.0 file. Repeat for multiple files.",
+          ),
+          includeDependencies: optInFlag(
+            "Check installed dependencies against OSV and review affected application calls.",
           ),
           leadWorkers: ScanSettingsSchema.shape.leadWorkers,
           onLeadResolutionFailure:
@@ -5960,6 +5963,9 @@ export async function main(
             head: options.head,
             base: options.base,
           });
+          const leadFiles = options.leads?.map((file) =>
+            resolveInputPath(file, directory),
+          );
           const {
             config,
             options: settings,
@@ -5968,7 +5974,9 @@ export async function main(
             project,
             {
               ...pickScanSettings(options),
-              leadSources: options.leads,
+              leadSources: options.includeDependencies
+                ? ["dependencies", ...(leadFiles ?? [])]
+                : leadFiles,
               target: scope.target,
               excludePaths: options.excludePath,
               knowledgeBasePaths: options.knowledgeBase,
@@ -13389,15 +13397,25 @@ async function executeScan(
         }
         refreshProgress(message);
       },
-      onDependencySources: ({ matched, resolved }) => {
-        const message = matched
-          ? `Readable local source for ${resolved} of ${matched} matched dependency ${matched === 1 ? "version" : "versions"}.`
-          : "No dependency versions matched.";
-        const summary = resolved
-          ? message
-          : `${message} No automatic dependency leads to review.`;
+      onDependencySources: ({ installed, matched, resolved }) => {
+        const summary: string[] = [];
+        if (installed) {
+          summary.push(
+            `Found ${installed} installed package ${installed === 1 ? "version" : "versions"}.`,
+          );
+          summary.push(
+            matched
+              ? `Readable local source for ${resolved} of ${matched} matched dependency ${matched === 1 ? "version" : "versions"}.`
+              : "No dependency versions matched.",
+          );
+        } else {
+          summary.push(
+            "No installed packages identified. Provide local dependencies or pass a SARIF report with --leads.",
+          );
+        }
+        if (!resolved) summary.push("No automatic dependency leads to review.");
         writeAboveProgress(() =>
-          errorOutput.write(`codex-security: ${summary}\n`),
+          errorOutput.write(`codex-security: ${summary.join(" ")}\n`),
         );
       },
       onWarning: (warning, details) => {

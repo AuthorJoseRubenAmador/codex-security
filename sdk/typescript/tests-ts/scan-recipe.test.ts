@@ -165,7 +165,23 @@ async function readReports(directory: string, overrides: readonly string[]) {
   return files.map((text) => JSON.parse(text));
 }
 
-const codecSource = ".venv/lib/python3.12/site-packages/codec.py";
+const sitePackages = ".venv/lib/python3.12/site-packages";
+const codecSource = `${sitePackages}/codec/__init__.py`;
+const codecMetadata = `${sitePackages}/codec-1.2.0.dist-info/METADATA`;
+const codecFiles = {
+  ".gitignore": ".venv/\n",
+  [codecMetadata]: "Metadata-Version: 2.1\nName: codec\nVersion: 1.2.0\n\n",
+  [codecSource]: "value = 1\n",
+};
+const cve = "CVE-2099-1234";
+const codecAdvisory = {
+  id: "GHSA-example",
+  aliases: [cve],
+  database_specific: { severity: "HIGH" },
+  affected: [
+    { package: { ecosystem: "PyPI", name: "codec" }, versions: ["1.2.0"] },
+  ],
+};
 
 // Index the synthetic rollout so the workbench can measure an actual budget.
 async function recordTurnUsage(home: string, id: string, cwd: string) {
@@ -203,14 +219,16 @@ async function prepareDependencies(
     name.startsWith("dependency-leads-"),
   );
   expect(dirs).toHaveLength(1);
-  const dir = join(scanDir, dirs[0]!);
-  const pin = { ecosystem: "PyPI", name: "codec", version: "1.2.0" };
-  await writeJson(join(dir, "packages.json"), [pin]);
-  if (!(await call("match_dependencies"))) return;
-  const path = join(dir, "matches.json");
-  expect(await readJson(path)).toEqual([{ ...pin, source: null }]);
+  const path = join(scanDir, dirs[0]!, "matches.json");
+  const match = {
+    ecosystem: "PyPI",
+    name: "codec",
+    version: "1.2.0",
+    locations: [codecMetadata],
+  };
+  expect(await readJson(path)).toEqual([{ ...match, source: null }]);
   if (existsSync(join(repository, codecSource)))
-    await writeJson(path, [{ ...pin, source: codecSource }]);
+    await writeJson(path, [{ ...match, source: codecSource }]);
   expect(await call("check_sources")).toBe(true);
 }
 
@@ -547,8 +565,11 @@ test("a reviewed file starts Leads before Standard finishes when the team size i
 });
 
 test("a failed inventory stream retains completed usage without a local rollout", async () => {
-  const { repository, attempt } = await campaign("standard");
-  const result = await attempt(["scan", repository, "--leads=dependencies"], {
+  const { repository, attempt } = await campaign("standard", false, async () =>
+    osvArchive(codecAdvisory),
+  );
+  initGitFixture(repository, codecFiles);
+  const result = await attempt(["scan", repository, "--include-dependencies"], {
     async *inventoryFailure(id) {
       yield* completedEvents(id);
       throw new Error("inventory cleanup failed");
@@ -562,7 +583,6 @@ test("a failed inventory stream retains completed usage without a local rollout"
 });
 
 test("mixed leads share an inventory and review session separate from Standard, including on resume", async () => {
-  const cve = "CVE-2099-1234";
   const osvURL =
     "https://osv-vulnerabilities.storage.googleapis.com/PyPI/all.zip";
   const requests: string[] = [];
@@ -578,17 +598,7 @@ test("mixed leads share an inventory and review session separate from Standard, 
       if (url === osvURL) {
         clock += 120_000;
         if (osvUnavailable) return new Response(null, { status: 403 });
-        return osvArchive({
-          id: "GHSA-example",
-          aliases: [cve],
-          database_specific: { severity: "HIGH" },
-          affected: [
-            {
-              package: { ecosystem: "PyPI", name: "codec" },
-              versions: ["1.2.0"],
-            },
-          ],
-        });
+        return osvArchive(codecAdvisory);
       }
       const date = /epss_scores-(\d{4}-\d{2}-\d{2})/.exec(url)![1]!;
       return new Response(
@@ -599,19 +609,13 @@ test("mixed leads share an inventory and review session separate from Standard, 
     },
     () => clock,
   );
-  initGitFixture(repository, {
-    "requirements.txt": "codec==1.2.0\n",
-    ".gitignore": ".venv/\n",
-  });
-  const source = join(repository, codecSource);
-  await mkdir(dirname(source), { recursive: true });
-  await writeFile(source, "value = 1");
+  initGitFixture(repository, codecFiles);
 
   const file = join(root, "alerts.sarif");
   const { document, filtered } = mixedSarif();
   await writeFile(file, document);
   const flags = [
-    "--leads=dependencies",
+    "--include-dependencies",
     "--leads",
     file,
     "--leads",
@@ -647,7 +651,7 @@ test("mixed leads share an inventory and review session separate from Standard, 
   expect(reports).toContainEqual(filtered);
   const alert = dependencyAlert(launch);
   expect(alert.advisories[0].affected[0].matches).toEqual([
-    { version: "1.2.0", source: codecSource },
+    { version: "1.2.0", source: codecSource, locations: [codecMetadata] },
   ]);
   expect(alert.epss).toMatchObject({ score: 0.1, percentile: 0.99 });
 
@@ -688,8 +692,9 @@ test("mixed leads share an inventory and review session separate from Standard, 
   expect(dependencyAlert(rerun).epss.score).toBe(0.2);
 
   const external = join(root, "external");
-  await rename(dirname(source), external);
-  const auto = ["scan", repository, "--leads=dependencies"];
+  const packageDir = dirname(join(repository, codecSource));
+  await rename(packageDir, external);
+  const auto = ["scan", repository, "--include-dependencies"];
   const missing = await attempt([
     ...auto,
     "--on-lead-resolution-failure=fail",
@@ -706,7 +711,7 @@ test("mixed leads share an inventory and review session separate from Standard, 
   });
 
   // A readable file outside the checkout is still unresolved.
-  await symlink(external, dirname(source), "junction");
+  await symlink(external, packageDir, "junction");
   const skipped = await attempt(auto);
   expect(skipped.stderr).toContain("PyPI:codec@1.2.0");
   expect(skipped.stderr).toContain("0 of 1 matched dependency version");

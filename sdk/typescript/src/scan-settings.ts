@@ -110,7 +110,7 @@ export const ScanSettingsSchema = DeepScanSettingsSchema.extend({
     .array(inputPath)
     .optional()
     .describe(
-      "Pass a SARIF 2.1.0 file or use dependencies to have Codex find pinned versions and check them against OSV within the scan budget. Repeat to combine sources.",
+      "List SARIF 2.1.0 files. Include 'dependencies' to check local package versions against OSV.",
     ),
   leadWorkers: z
     .string()
@@ -122,7 +122,7 @@ export const ScanSettingsSchema = DeepScanSettingsSchema.extend({
   onLeadResolutionFailure: z.enum(["fail", "warn"]).optional().meta({
     default: DEFAULT_ON_LEAD_RESOLUTION_FAILURE,
     description:
-      "If a matched version lacks readable local source, warn and skip it (default) or fail before Standard review. Requires --leads=dependencies.",
+      "If a matched version lacks readable local source, warn and skip it (default) or fail before Standard review. Requires --include-dependencies or dependencies in scan.inputs.",
   }),
   maxTimeMinutes: z
     .number()

@@ -5,8 +5,9 @@ share a pending read between requests. Only one application lets requests from
 different accounts use that renderer together.
 Compare Standard scans with and without
 [`--leads`](../../sdk/typescript/docs/lead-scans.md) on both callers.
-See the [benchmark results and limitations](RESULTS.md) for tests with
-`--leads=dependencies`.
+The supplied SARIF report lets you test the callers without installing
+the dependency. The [benchmark](RESULTS.md) covers automatic dependency
+review.
 
 ## Check the pair offline
 

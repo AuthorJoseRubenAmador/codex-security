@@ -255,7 +255,9 @@ test("missing local source defaults to warn only for dependency leads", async ()
   expect(
     plain.projectConfig.sources["scan.on_lead_resolution_failure"],
   ).toBeUndefined();
-  expect(await dryRun(input, ["--leads=dependencies"])).toMatchObject({
+  expect(await dryRun(input, ["--include-dependencies"])).toMatchObject({
+    leadSources: [{ source: "dependencies" }],
+    leadWorkers: "20%",
     onLeadResolutionFailure: "warn",
     projectConfig: {
       sources: {
@@ -300,11 +302,11 @@ test("CLI leads replace configured inputs and resolve relative to the caller", a
     onLeadResolutionFailure: "fail",
   });
 
-  const file = join(input.repository, "report.sarif");
+  // On the CLI, even a file named "dependencies" is just a SARIF input.
+  const file = join(input.repository, "dependencies");
   await writeFile(file, report);
   const preview = await dryRun(input, [
-    "--leads",
-    "report.sarif",
+    "--leads=dependencies",
     "--lead-workers=0%",
   ]);
   expect(preview).toMatchObject({

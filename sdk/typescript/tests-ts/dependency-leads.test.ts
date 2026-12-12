@@ -1,17 +1,24 @@
 import { expect, test } from "bun:test";
-import { mkdir, readdir, rename, symlink } from "node:fs/promises";
-import { join } from "node:path";
-import { matchDependencies, type PackagePin } from "../src/dependency-leads.js";
-import { resolveDependencies } from "../src/dependency-tools.js";
+import { mkdir, readdir, symlink, writeFile } from "node:fs/promises";
+import { dirname, join, posix } from "node:path";
+import {
+  matchDependencies,
+  type InstalledPackage,
+} from "../src/dependency-leads.js";
+import {
+  resolveDependencies,
+  type DependencyResolution,
+} from "../src/dependency-tools.js";
 import { readJson, writeJson } from "./support/json.js";
 import { osvArchive, toolServer } from "./support/lead-tools.js";
 import { scopedTemporaryDirectory } from "./support/temporary-directories.js";
 
 test("keeps eligible OSV ranges and symbols for the affected version only", async () => {
-  const pin: PackagePin = {
+  const pin: InstalledPackage = {
     ecosystem: "Go",
     name: "example.org/codec",
     version: "v1.2.0",
+    locations: ["vendor/modules.txt"],
   };
   const advisory = {
     id: "GO-2099-1234",
@@ -53,7 +60,7 @@ test("keeps eligible OSV ranges and symbols for the affected version only", asyn
       affected: [
         {
           severity: "UNRATED",
-          matches: [{ version: pin.version, source }],
+          matches: [{ version: pin.version, source, locations: pin.locations }],
           symbols: ["Server.Decode"],
         },
       ],
@@ -61,13 +68,18 @@ test("keeps eligible OSV ranges and symbols for the affected version only", asyn
   ]);
 });
 
-test("deduplicates pins and groups aliases only for the same resolved versions", async () => {
-  const old: PackagePin = {
+test("groups aliases only for the same resolved versions", async () => {
+  const old: InstalledPackage = {
     ecosystem: "PyPI",
     name: "Test_Dep",
     version: "1.0",
+    locations: ["site/test_dep-1.0.dist-info/METADATA"],
   };
-  const next = { ...old, version: "2.0" };
+  const next = {
+    ...old,
+    version: "2.0",
+    locations: ["site/test_dep-2.0.dist-info/METADATA"],
+  };
   const advisory = (id: string, versions: string[]) => ({
     id,
     aliases: ["CVE-2099-1234"],
@@ -75,7 +87,7 @@ test("deduplicates pins and groups aliases only for the same resolved versions",
     affected: [{ package: { ecosystem: "PyPI", name: "test-dep" }, versions }],
   });
   const { matches, alerts } = await matchDependencies(
-    [old, { ...old, name: "test-dep" }, next],
+    [old, next],
     new AbortController().signal,
     async () =>
       osvArchive(
@@ -101,45 +113,127 @@ test("deduplicates pins and groups aliases only for the same resolved versions",
   expect(versions.sort()).toEqual([["1.0"], ["1.0", "2.0"], ["2.0"]]);
 });
 
-test("an inventory directory swap cannot redirect the OSV output", async () => {
+test("matches only installed copies and preserves every location for source review", async () => {
   await using tmp = await scopedTemporaryDirectory("codex-security-pins-");
   const scanDir = join(tmp.path, "work");
   const repository = join(tmp.path, "repo");
   await mkdir(scanDir);
   await mkdir(repository);
-
-  const moved = join(scanDir, "moved");
-  let directory: string;
-  await resolveDependencies({
+  const name = "codec";
+  const metadata = "node_modules/codec/package.json";
+  const nested = ".hidden/node_modules/tool/" + metadata;
+  const second = "frontend/" + metadata;
+  const install = async (path: string, version: string) => {
+    const location = join(repository, path);
+    await mkdir(dirname(location), { recursive: true });
+    await writeJson(location, { name, version });
+  };
+  await install(metadata, "2.0.0");
+  await install("broken/" + metadata, "1.0.0");
+  await writeFile(join(repository, "broken", metadata), "{");
+  await install(nested, "1.0.0");
+  await install(second, "1.0.0");
+  await install("ignored/" + metadata, "1.0.1");
+  await install("../outside/" + metadata, "1.0.2");
+  await symlink(
+    join(tmp.path, "outside"),
+    join(repository, "linked"),
+    "junction",
+  );
+  await writeJson(join(repository, "package-lock.json"), {
+    packages: { "node_modules/codec": { name, version: "1.0.3" } },
+  });
+  let source = posix.dirname(nested) + "/index.js";
+  await writeFile(join(repository, source), "module.exports = {}");
+  const requests: string[] = [];
+  const options: DependencyResolution = {
     scanDir,
     repository,
     scope: "repository",
-    excludePaths: [],
+    excludePaths: ["ignored"],
     signal: new AbortController().signal,
     onSources() {},
-    async run(_, overrides) {
-      directory = join(scanDir, (await readdir(scanDir))[0]!);
-      await writeJson(join(directory, "packages.json"), [
-        { ecosystem: "npm", name: "example", version: "1.0.0" },
-      ]);
-      expect(await toolServer(overrides)!("match_dependencies")).toBe(true);
-      const output = join(directory, "matches.json");
-      expect(await readJson(output)).toEqual([]);
+    async request(url) {
+      requests.push(url);
+      return osvArchive({
+        id: "GHSA-test",
+        database_specific: { severity: "HIGH" },
+        affected: [
+          {
+            package: { ecosystem: "npm", name },
+            versions: ["1.0.0", "1.0.1", "1.0.2", "1.0.3"],
+          },
+        ],
+      });
     },
-    async request() {
-      const response = osvArchive({ id: "TEST-1", affected: [] });
-      try {
-        await rename(directory, moved);
-      } catch (error) {
-        // Windows can block the swap while matches.json is open.
-        if (process.platform !== "win32") throw error;
-        expect(error).toMatchObject({ code: "EPERM", syscall: "rename" });
-        return response;
-      }
-      await symlink(repository, directory, "junction");
-      directory = moved;
-      return response;
+    async run(_, overrides) {
+      const file = join(scanDir, (await readdir(scanDir))[0]!, "matches.json");
+      const rows =
+        await readJson<(InstalledPackage & { source: string | null })[]>(file);
+      expect(rows).toEqual([
+        {
+          ecosystem: "npm",
+          name,
+          version: "1.0.0",
+          locations: expect.arrayContaining([nested, second]),
+          source: null,
+        },
+      ]);
+      await writeJson(file, [{ ...rows[0], locations: ["invented"], source }]);
+      expect(await toolServer(overrides)!("check_sources")).toBe(true);
+    },
+  };
+  const result = await resolveDependencies({
+    ...options,
+    onSources(counts) {
+      expect(counts).toEqual({ installed: 2, matched: 1, resolved: 1 });
     },
   });
-  expect(await readdir(repository)).toEqual([]);
+  expect(requests).toEqual([
+    "https://osv-vulnerabilities.storage.googleapis.com/npm/all.zip",
+  ]);
+  expect(result[0]?.properties.advisories).toMatchObject([
+    {
+      affected: [
+        {
+          matches: [
+            {
+              version: "1.0.0",
+              source,
+              locations: expect.arrayContaining([nested, second]),
+            },
+          ],
+        },
+      ],
+    },
+  ]);
+
+  // A readable implementation from the fixed top-level copy is not evidence
+  // for the vulnerable nested copy.
+  source = "node_modules/codec/index.js";
+  await writeFile(join(repository, source), "module.exports = {}");
+  await expect(resolveDependencies(options)).rejects.toThrow("npm:codec@1.0.0");
+});
+
+test("a lockfile without local packages costs no OSV request or model turn", async () => {
+  await using tmp = await scopedTemporaryDirectory("codex-security-lock-");
+  await writeJson(join(tmp.path, "package-lock.json"), {
+    packages: { "node_modules/codec": { version: "1.0.0" } },
+  });
+  const unexpected = async (): Promise<never> => {
+    throw new Error("Unexpected request");
+  };
+  const alerts = await resolveDependencies({
+    scanDir: tmp.path,
+    repository: tmp.path,
+    scope: "repository",
+    excludePaths: [],
+    signal: new AbortController().signal,
+    onSources(counts) {
+      expect(counts).toEqual({ installed: 0, matched: 0, resolved: 0 });
+    },
+    request: unexpected,
+    run: unexpected,
+  });
+  expect(alerts).toEqual([]);
 });

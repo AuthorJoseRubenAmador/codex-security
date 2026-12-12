@@ -105,6 +105,7 @@ import {
   preparedRuntime,
   scanRuntimeDependencies,
 } from "./support/api-events.js";
+import { osvArchive, toolServer } from "./support/lead-tools.js";
 import { createApiTestFixtures } from "./support/temporary-directories.js";
 import { runTestInSubprocess } from "./support/test-subprocess.js";
 import {
@@ -129,7 +130,7 @@ import { importScan } from "../src/import-scan.js";
 import { restoreScanKnowledge } from "../src/scan-inputs.js";
 import { VERSION } from "../src/version.js";
 import { createProviderProfile } from "../src/provider-profile.js";
-import { nodeCommand, gitText } from "./support/shell.js";
+import { nodeCommand, gitText, writeSource } from "./support/shell.js";
 import { useTestPython } from "./support/python.js";
 import {
   scanRegistrationArguments,
@@ -226,6 +227,23 @@ async function scanDirectories() {
   const scanDir = join(directories.root, "scan");
   await mkdir(scanDir, { mode: 0o700 });
   return { ...directories, scanDir };
+}
+
+function installVulnerableDependency(repository: string) {
+  writeSource(
+    repository,
+    "node_modules/codec/package.json",
+    '{"name":"codec","version":"1.0.0"}',
+  );
+  return mock(async () =>
+    osvArchive({
+      id: "GHSA-test",
+      database_specific: { severity: "HIGH" },
+      affected: [
+        { package: { ecosystem: "npm", name: "codec" }, versions: ["1.0.0"] },
+      ],
+    }),
+  );
 }
 
 function captureScanStart(
@@ -3203,15 +3221,21 @@ if __name__ == "__main__":
       }
       const telemetry: Readonly<OperationTelemetryEvent>[] = [];
       let stopped: readonly string[] | undefined;
+      const turns: string[] = [];
       await using client = TestClient.withDependencies({
         ...scanRuntimeDependencies(codexHome, scanDir),
+        requestLeadData: installVulnerableDependency(repository),
         environment: { CODEX_SECURITY_STATE_DIR: await temporaryDirectory() },
         createOperationTelemetry: (options) =>
           new OperationTelemetry({
             ...options,
             directory: join(root, "journal"),
           }),
-        createCodex: codexFactory(async () => ({ events: events() })),
+        createCodex: ({ configOverrides = [] }) =>
+          codexWithStream(async () => {
+            turns.push(toolServer(configOverrides) ? "inventory" : "scan");
+            return { events: events() };
+          }),
         runWorkbench: async (_options, args, input) => {
           if (args[0] === "fail-scan" || args[0] === "cancel-scan")
             stopped = args;
@@ -3225,6 +3249,7 @@ if __name__ == "__main__":
           onTelemetry: (event) => telemetry.push(event),
         }),
       ).rejects.toThrow();
+      expect(turns).toEqual([phase]);
       expect(
         telemetry.filter((event) => event.type === "attempt_finished"),
       ).toEqual([
@@ -7238,6 +7263,7 @@ if __name__ == "__main__":
         { cwd: scanDir },
       );
       const readConfig = mock(rejecting("native configuration failed"));
+      const requestLeadData = installVulnerableDependency(repository);
       const runStreamed = mock(async () => ({
         events: completedEvents(threadId),
       }));
@@ -7247,6 +7273,7 @@ if __name__ == "__main__":
         environment: { CODEX_SECURITY_STATE_DIR: state },
         canRunDirectDeepScan: () => false,
         readDeepScanParentConfig: readConfig,
+        requestLeadData,
         createCodex: () => ({
           startThread: () => thread,
           resumeThread: () => thread,
@@ -7277,6 +7304,7 @@ if __name__ == "__main__":
           postScanPrompt: "Summarize the failed scan.",
         }),
       ).rejects.toBeInstanceOf(ScanCostLimitExceededError);
+      expect(requestLeadData).not.toHaveBeenCalled();
       expect(readConfig).not.toHaveBeenCalled();
       expect(runStreamed).not.toHaveBeenCalled();
     },

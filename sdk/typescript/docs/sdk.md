@@ -220,17 +220,21 @@ worker percentage and resolution policy offline. Only supplied SARIF files
 have `sha256` and `alerts` values. The entry `{ source: "dependencies" }`
 means dependency checks are pending.
 
-With `"dependencies"`, `run()` starts a separate Leads session to check
-pinned versions against OSV and locate
-[implementation files in the checkout](lead-scans.md#prepare-local-source).
+Include `"dependencies"` in `leadSources` to request the same checks as
+`--include-dependencies` on the CLI. The SDK reads exact versions from
+[installed and vendored packages](lead-scans.md#match-dependency-advisories)
+in the checkout and matches them against OSV. An agent looks for
+[local implementation files](lead-scans.md#prepare-local-source)
+only for matched versions.
 Setup, both reviews and matching share `maxCostUsd`. The `maxTimeMinutes`
 allowance starts after setup. The scanner downloads advisories and optional
 [EPSS scores](lead-scans.md#prioritize-dependency-alerts-with-epss). It
 never downloads or installs packages.
 
-After setup, `onDependencySources` receives the number of distinct package
-versions that matched an advisory (`matched`) and how many have readable
-local source (`resolved`). Both counts are zero if nothing matched.
+After setup, `onDependencySources` reports distinct package versions found
+on disk (`installed`), those that matched an advisory (`matched`) and
+those matches with readable local source (`resolved`). If `installed` is
+zero, the SDK had no versions to check.
 By default, `run()` skips versions without source and lists them through
 `onWarning`. Set `onLeadResolutionFailure` to `"fail"` to stop before
 Standard discovery if any match lacks source.
@@ -248,8 +252,10 @@ import type { ScanOptions } from "@openai/codex-security";
 const options: ScanOptions = {
   leadSources: ["dependencies", "../results.sarif"],
   leadWorkers: "20%",
-  onDependencySources: ({ matched, resolved }) =>
-    console.log(`${resolved} of ${matched} matched versions have local source`),
+  onDependencySources: ({ installed, matched, resolved }) =>
+    console.log(
+      `${installed} versions found, ${matched} matched, ${resolved} with local source`,
+    ),
   onWarning: (message) => console.warn(message),
 };
 const plan = await security.preflight(".", options);

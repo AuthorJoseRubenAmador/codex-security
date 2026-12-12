@@ -62,7 +62,7 @@ export async function prepareScanLeads(
   if (onLeadResolutionFailure !== undefined) {
     if (!leadSources?.includes("dependencies"))
       throw new ConfigurationError(
-        "--on-lead-resolution-failure requires --leads=dependencies.",
+        "--on-lead-resolution-failure requires --include-dependencies or dependencies in scan.inputs.",
       );
     if (
       !ScanSettingsSchema.shape.onLeadResolutionFailure.safeParse(
@@ -76,14 +76,12 @@ export async function prepareScanLeads(
   if (!leadSources?.length) {
     if (leadWorkers !== undefined)
       throw new ConfigurationError(
-        "--lead-workers requires --leads or scan.inputs.",
+        "--lead-workers requires --leads, --include-dependencies or scan.inputs.",
       );
     return;
   }
   if (mode !== "standard" || hosted)
-    throw new ConfigurationError(
-      "scan.inputs / --leads requires a local Standard scan.",
-    );
+    throw new ConfigurationError("Lead review requires a local Standard scan.");
   if (!ScanSettingsSchema.shape.leadWorkers.safeParse(leadWorkers).success)
     throw new ConfigurationError(
       "--lead-workers must be a whole percentage such as 20%, 100% or 200%.",

@@ -7,6 +7,10 @@ review misses?
 
 ## Comparison
 
+This benchmark used an earlier scanner that asked a model to identify
+dependency versions. The current [`--include-dependencies` workflow](../../sdk/typescript/docs/lead-scans.md#match-dependency-advisories)
+reads installed and vendored package metadata directly.
+
 We selected 25 self-hostable applications with public source and a
 commercial offering. Six use Python, six JavaScript, seven TypeScript
 and six Java. We pinned each application and prepared local source for
@@ -20,7 +24,7 @@ and reporting take additional time. Actual usage can exceed the estimate.
 
 - **Upstream** runs Standard on the base revision.
 - **Standard** runs the same command on this branch.
-- **Leads** adds `--leads=dependencies`. We test the default of 20% and
+- **Leads** reviews dependency alerts. We test the default of 20% and
   two larger teams with `--lead-workers=50%` and `--lead-workers=100%`.
   The percentage sets a team allowance. The Leads coordinator counts as
   one reviewer, so small teams can have the same size at different settings.

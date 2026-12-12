@@ -86,14 +86,15 @@ cs scan . --mode deep
 ```
 
 To [check alerts alongside a local Standard scan](sdk/typescript/docs/lead-scans.md),
-pass `--leads ../results.sarif` or `--leads=dependencies`. A separate team
-checks whether the application can trigger the reported flaws. Leads
-adds new findings and cites alerts that confirm existing ones, leaving
-Standard's records intact.
+use `--include-dependencies` to check exact package versions against OSV,
+`--leads ../results.sarif` to supply an alert report, or both. A separate team
+traces application calls to see whether an attacker can trigger each flaw.
+The report adds new findings and cites alerts that confirm existing ones.
 
-`--leads=dependencies` checks pinned versions against OSV within the scan
-budget. It never installs or downloads packages. By default, the scan warns
-and skips matched versions without readable local source. Set
+Keep installed or vendored dependencies in the checkout. A lockfile alone
+is insufficient. Dependency review shares the scan budget and never
+installs or downloads packages. By default, the scan warns and skips
+matched versions without readable local source. Set
 `--on-lead-resolution-failure=fail` to stop on missing source.
 
 Use `cs scan . --max-time 15` for an advisory 15-minute Standard investigation

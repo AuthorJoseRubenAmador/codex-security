@@ -50,17 +50,19 @@ even when it finds vulnerabilities. Add `--fail-on-severity high` to exit with
 code `1` for high or critical findings.
 
 To [review alerts alongside a local Standard scan](docs/lead-scans.md),
-supply a SARIF report or check pinned dependencies against OSV. A separate
-Leads team investigates the alerts. In one report, the SDK keeps Standard's
-records intact, adds new findings and cites alerts that confirm existing ones.
+check dependencies against OSV, supply a SARIF report, or do both. A separate
+team investigates the alerts. The combined report keeps Standard's records
+intact, adds new findings and cites alerts that confirm existing ones.
 
 ```sh
-cs scan . --leads=dependencies
+cs scan . --include-dependencies
 cs scan . --leads ../results.sarif
 ```
 
-Both reviews and dependency setup share `--max-cost`. Codex never downloads
-or installs packages. It warns and skips dependency matches without
+Both reviews and dependency setup share `--max-cost`. Codex reads exact
+versions from installed and vendored packages in the checkout. A lockfile
+alone is insufficient. Codex never downloads or installs packages.
+It warns and skips dependency matches without
 [readable source](docs/lead-scans.md#prepare-local-source). Set
 `--on-lead-resolution-failure=fail` to stop on missing source.
 `--dry-run --json` previews SARIF counts offline and leaves dependency checks pending.
