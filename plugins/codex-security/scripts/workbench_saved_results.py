@@ -961,10 +961,24 @@ def save_scan_artifact(db: Any, connection: Any, args: Any) -> dict[str, Any]:
 
 
 def _append_coverage(scan_dir: Path, scan_id: str) -> dict[str, Any] | None:
-    _, current = _read_saved_parent_result(scan_dir, scan_id)
+    manifest, current = _read_saved_parent_result(scan_dir, scan_id)
     coverage = current["reviewState"]
-    # An interrupted write can advance the head before replacing findings.json.
-    # Let normal completion reconcile competing drafts before either is lost.
+    # A writer can stop after saving a checkpoint, before advancing the head or
+    # replacing the canonical files. A new publication would hide that work.
+    # Leave frozen recovery sources and newer observations to normal completion.
+    scan = manifest["scan"]
+    if scan.get("preservedSources"):
+        return None
+    files = ["findings.json", "scan-manifest.json"]
+    if uses_legacy_review(scan):
+        files.append("coverage.json")
+    published = min((scan_dir / name).lstat().st_mtime_ns for name in files)
+    for relative, _ in _saved_result_paths(scan_dir, []):
+        if relative == "checkpoint-head.json":
+            continue
+        _, _, observed = _read_saved_result(scan_dir, relative, scan_id)
+        if observed > published:
+            return None
     if not os.path.lexists(scan_dir / "checkpoint-head.json"):
         return coverage
     head, _, _ = _read_saved_result(scan_dir, "checkpoint-head.json", scan_id)

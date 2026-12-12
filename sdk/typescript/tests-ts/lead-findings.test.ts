@@ -170,30 +170,37 @@ test("alert review appends distinct findings to Standard and seals both together
   expect(review.warn).toHaveBeenCalledTimes(1);
 });
 
-test("a newer checkpoint survives an interrupted Standard draft write", async () => {
-  await using tmp = await scopedTemporaryDirectory("codex-security-draft-");
-  const review = await standardDraft(tmp.path);
-  const file = join(review.scanDir, "findings.json");
-  const previous = await readFile(file);
+test.each(["before", "after"])(
+  "an interruption %s switching the checkpoint head preserves both Standard findings",
+  async (when) => {
+    await using tmp = await scopedTemporaryDirectory("codex-security-draft-");
+    const review = await standardDraft(tmp.path);
+    const files = ["findings.json", "scan-manifest.json"];
+    if (when === "before") files.push("checkpoint-head.json");
+    const paths = files.map((name) => join(review.scanDir, name));
+    const previous = await Promise.all(paths.map((path) => readFile(path)));
 
-  // Simulate a write interrupted after accepting the head, before replacing findings.json.
-  await appendLeadFindings(review, [review.distinct]);
-  await writeFile(file, previous);
-  await utimes(file, 1, 1);
+    // Leave the second checkpoint on disk and undo the writes after the interruption.
+    await appendLeadFindings(review, [review.distinct]);
+    for (const [i, path] of paths.entries()) {
+      await writeFile(path, previous[i]!);
+      await utimes(path, 1, 1);
+    }
 
-  await expect(
-    appendLeadFindings({ ...review, customValidation: true }, [
-      review.repeated,
-    ]),
-  ).rejects.toThrow("Cannot validate a stale draft");
-  const appended = await appendLeadFindings(review, [review.repeated]);
-  expect((await review.seal()).findings.findings).toEqual([
-    review.standard,
-    expect.objectContaining(review.distinct),
-  ]);
-  expect(appended).toBe(false);
-  expect(review.warn).toHaveBeenCalledTimes(1);
-});
+    await expect(
+      appendLeadFindings({ ...review, customValidation: true }, [
+        review.repeated,
+      ]),
+    ).rejects.toThrow("Cannot validate a stale draft");
+    const appended = await appendLeadFindings(review, [review.repeated]);
+    expect((await review.seal()).findings.findings).toEqual([
+      review.standard,
+      expect.objectContaining(review.distinct),
+    ]);
+    expect(appended).toBe(false);
+    expect(review.warn).toHaveBeenCalledTimes(1);
+  },
+);
 
 test("a concurrent checkpoint wins over an in-flight comparison", async () => {
   await using tmp = await scopedTemporaryDirectory(
