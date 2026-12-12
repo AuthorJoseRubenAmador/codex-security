@@ -103,7 +103,8 @@ test("deduplicates pins and groups aliases only for the same resolved versions",
     ],
   });
   sources.set(next, "vendor/v2/test_dep/main.py");
-  expect(alerts(sources)).toHaveLength(3);
+  const versions = alerts(sources).map((alert) => alert.versions);
+  expect(versions.sort()).toEqual([["1.0"], ["1.0", "2.0"], ["2.0"]]);
 });
 
 test("an inventory directory swap cannot redirect the OSV output", async () => {
@@ -118,7 +119,7 @@ test("an inventory directory swap cannot redirect the OSV output", async () => {
   await resolveDependencies({
     scanDir,
     repository,
-    paths: [],
+    scope: "repository",
     excludePaths: [],
     signal: new AbortController().signal,
     onSources() {},

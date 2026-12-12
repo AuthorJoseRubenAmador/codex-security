@@ -31,7 +31,12 @@ export const leadSourcePreview = z.object({
 export type LeadSourcePreview = z.infer<typeof leadSourcePreview>;
 
 export type LeadReport = {
-  runs: { result: number; ruleId: string | null; package?: string }[][];
+  runs: {
+    result: number;
+    ruleId: string | null;
+    package?: string;
+    versions?: string[];
+  }[][];
 } & ({ sha256: string } | { hasScores: boolean });
 
 export type ScanLeads = NonNullable<
@@ -141,10 +146,11 @@ async function dependencyReport(options: DependencyResolution) {
   return {
     content: Buffer.from(JSON.stringify(report)),
     runs: [
-      alerts.map(({ ruleId, properties }, result) => ({
+      alerts.map(({ ruleId, properties, versions }, result) => ({
         ruleId,
         result,
         package: properties.package,
+        versions,
       })),
     ],
     hasScores: Boolean(scores),

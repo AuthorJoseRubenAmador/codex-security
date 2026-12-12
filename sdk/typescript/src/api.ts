@@ -3746,7 +3746,7 @@ export class CodexSecurity {
         leadTeam = await startLeadTeam(leads, reports, {
           repository: repo,
           scanDir: work,
-          paths: normalized.paths,
+          scope: reviewTarget,
           excludePaths: options.excludePaths ?? [],
           signal,
           request: this.#dependencies.requestLeadData,

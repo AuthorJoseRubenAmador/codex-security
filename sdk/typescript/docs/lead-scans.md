@@ -160,7 +160,9 @@ validating a stale draft.
 Each citation includes the staged report name, original zero-based `run`
 and `result`, and alert `ruleId` (`null` if absent). Supplied SARIF includes
 the file's `sha256`. Use that digest to identify the original report.
-For automatic OSV leads, look up the `package` and advisory `ruleId`.
+For automatic OSV leads, the citation keeps the `package`, advisory
+`ruleId` and matched `versions` with local source. Read the finding to
+see which release the application actually calls.
 The staged report is temporary. The finding's own `ruleId` names the
 vulnerability family.
 

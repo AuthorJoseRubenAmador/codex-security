@@ -67,6 +67,7 @@ function packageKey({ ecosystem, name }: DependencyPackage) {
 
 export interface DependencyAlert {
   ruleId: string;
+  versions: string[];
   message: { text: string };
   properties: { package: string; advisories: unknown[] };
 }
@@ -159,9 +160,11 @@ function dependencyAlerts(
       ids.find((id) => id.startsWith("CVE-")) ??
       ids.find((id) => id.startsWith("GHSA-")) ??
       record.id;
-    const group = JSON.stringify([key, [...versions].sort(), ruleId]);
+    const releases = [...versions].sort();
+    const group = JSON.stringify([key, releases, ruleId]);
     const result: DependencyAlert = results.get(group) ?? {
       ruleId,
+      versions: releases,
       message: { text: record.summary || `${ruleId} affects ${key}` },
       properties: { package: key, advisories: [] },
     };
