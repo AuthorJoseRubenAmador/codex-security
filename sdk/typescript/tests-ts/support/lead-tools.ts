@@ -75,8 +75,9 @@ export function toolServer(
       }),
     });
     const { result } = (await response.json()) as {
-      result: { isError?: boolean };
+      result: { isError?: boolean; content: { text: string }[] };
     };
-    return !result.isError;
+    if (result.isError) throw new Error(result.content[0]!.text);
+    return true;
   };
 }

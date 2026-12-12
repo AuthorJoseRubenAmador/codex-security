@@ -46,6 +46,7 @@ const submission = z.strictObject({ findings: z.array(submittedFinding) });
 function bindLead(
   reports: Map<string, LeadReport>,
   { report, run, result, ruleId, finding }: z.infer<typeof submittedFinding>,
+  index: number,
 ) {
   const input = reports.get(report);
   const alert = input?.runs[run]?.[result];
@@ -57,7 +58,9 @@ function bindLead(
     throw new Error("Cite the affected code in finding.codeEvidence.");
   const disposition = asRecord(finding.validation)?.["disposition"];
   if (disposition != null && disposition !== "reportable")
-    throw new Error("Submit only reportable findings. Omit unresolved alerts.");
+    throw new Error(
+      `findings[${index}].finding.validation.disposition must be "reportable" when set. Check this field across the batch. Omit unresolved alerts and resubmit all confirmed findings.`,
+    );
   if (
     typeof finding.ruleId === "string" &&
     /^(?:cve-\d+-\d+|ghsa-[\w-]+|cwe-\d+)$/iu.test(finding.ruleId)
@@ -115,12 +118,12 @@ export async function reviewLeads({
   const bridge = await startLeadTools("leads", signal, {
     name: "submit_lead_findings",
     description:
-      "After every delegated reviewer has finished, submit all confirmed findings once. Give the staged filename, zero-based run and result, original ruleId (null if absent), and inline semantic finding. Use an empty findings array if none.",
+      'After every delegated reviewer has finished, submit all confirmed findings once. Give the staged filename, zero-based run and result, original ruleId (null if absent), and inline semantic finding. If set, validation.disposition must be "reportable". Use an empty findings array if none.',
     inputSchema: z.toJSONSchema(submission),
     async run(args) {
       const rows = submission
         .parse(args)
-        .findings.map((row) => bindLead(reports, row));
+        .findings.map((row, index) => bindLead(reports, row, index));
       const helper = await contractHelper();
       if (findings) throw new Error("Lead findings already accepted.");
       findings = helper.parseCurrentFindings(rows);
@@ -154,7 +157,7 @@ function instructions(
     context,
     "For each distinct trigger, find the exposed application callers first. Compare the affected implementation with the safe behavior described by the advisory. Look for one realistic change to the input or configuration that crosses a security boundary in the application. Trace both cases to the affected user or resource, including side effects before an error. Prefer direct evidence of an unauthorized read, write, action or credential disclosure. Move to the next lead when the path depends on unverified behavior.",
     delegates
-      ? `Delegate ${delegates} focused investigator${delegates === 1 ? "" : "s"} with fresh context (fork_turns: none) as slots and distinct leads permit. Divide the groups once across this team and yourself. Send each worker the scope, precautions and deadline. Ask them to return evidence in their final response, with no submission or further delegation. Reserve time to verify their work. If delegation is unavailable, investigate yourself.`
+      ? `Delegate ${delegates} focused investigator${delegates === 1 ? "" : "s"} with fresh context (fork_turns: none) as slots and distinct leads permit. Divide the groups once across this team and yourself. Send each worker the scope, precautions and deadline. Ask them to return file and line references for the caller, intervening checks and affected implementation in their final response, with no submission or further delegation. Verify these references and keep them in codeEvidence. If delegation is unavailable, investigate yourself.`
       : "Investigate the leads yourself. Do not delegate.",
   ];
   if (delegates)

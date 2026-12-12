@@ -135,11 +135,26 @@ test("lead reviewer can correct invalid submissions and cite original filtered a
           },
         },
       ])
-        expect(await submit(row)).toBe(false);
+        await expect(submit(row)).rejects.toThrow();
+      await expect(
+        submit(first, {
+          ...first,
+          result: 1,
+          ruleId: null,
+          finding: { ...finding, validation: { disposition: "report" } },
+        }),
+      ).rejects.toThrow(
+        'findings[1].finding.validation.disposition must be "reportable"',
+      );
       expect(
         await submit(
           first,
-          { ...first, result: 1, ruleId: null },
+          {
+            ...first,
+            result: 1,
+            ruleId: null,
+            finding: { ...finding, validation: { disposition: "reportable" } },
+          },
           {
             ...first,
             result: 2,
