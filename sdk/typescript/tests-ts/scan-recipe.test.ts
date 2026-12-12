@@ -211,7 +211,7 @@ async function prepareDependencies(
   expect(await readJson(path)).toEqual([{ ...pin, source: null }]);
   if (existsSync(join(repository, codecSource)))
     await writeJson(path, [{ ...pin, source: codecSource }]);
-  await call("check_sources");
+  expect(await call("check_sources")).toBe(true);
 }
 
 // Use the real recipe producer, workbench and CLI replay. Stop at inference
@@ -242,6 +242,88 @@ async function campaign(
     let failedUsage: unknown;
     let reviewDirectory: string | undefined;
     const submitted = Promise.withResolvers<void>();
+    const createCodex: ConstructorParameters<
+      typeof TestClient
+    >[1]["createCodex"] = async (options) => {
+      const overrides = options.configOverrides ?? [];
+      const investigation = toolServer(overrides);
+      const progress = toolServer(overrides, "scan_progress");
+      const index = options.env?.["CODEX_SECURITY_LEAD_INDEX"];
+      const thread = (id: string, cwd: string) => ({
+        id,
+        async runStreamed(prompt: string) {
+          if (investigation) {
+            expect(progress).toBeUndefined();
+            expect(options.env?.["CODEX_SECURITY_SCAN_DIR"]).toBe(cwd);
+            if (!index) {
+              inventory = { id, cwd };
+              if (inventoryFailure) return { events: inventoryFailure(id) };
+              await recordTurnUsage(home, id, cwd);
+              await prepareDependencies(investigation, cwd, repository);
+              return { events: completedEvents(id) };
+            }
+            reviewDirectory = dirname(index);
+            try {
+              expect(inventory).toEqual({ id, cwd });
+              expect(isWithin(cwd, index)).toBe(false);
+              launch.leads = {
+                review: prompt,
+                reports: await readReports(index, overrides),
+              };
+              expect(
+                await investigation("submit_lead_findings", {
+                  findings: [],
+                }),
+              ).toBe(true);
+              submitted.resolve();
+            } catch (error) {
+              submitted.reject(error);
+            }
+            return { events: completedEvents(id) };
+          }
+          expect(index).toBeUndefined();
+          expect(id).not.toBe(inventory?.id);
+          expect(cwd).not.toBe(inventory?.cwd);
+          const profile =
+            options.nativeProfile &&
+            join(
+              options.env!["CODEX_HOME"]!,
+              options.nativeProfile + ".config.toml",
+            );
+          const providers = profile
+            ? parse(await readFile(profile, "utf8"))["model_providers"]
+            : undefined;
+          launch ??= {
+            threadId: id,
+            config: options.config as JsonObject,
+            providers,
+            profile,
+            prompt,
+          };
+          await writeSession(home, id, {}, { cwd });
+          return {
+            events: (async function* () {
+              yield { type: "thread.started" as const, thread_id: id };
+              if (progress) {
+                expect(
+                  await progress("announce_review_team_size", {
+                    workers: 4,
+                  }),
+                ).toBe(true);
+                await submitted.promise;
+              }
+              throw new Error(interrupted);
+            })(),
+          };
+        },
+      });
+      return {
+        startThread: (options) =>
+          thread("recipe-" + ++threads, options!.workingDirectory!),
+        resumeThread: (id, options) => thread(id, options!.workingDirectory!),
+      };
+    };
+
     const status = await runCli([...args, "--json"], {
       ...dependencies({ environment, currentDirectory: root }),
       runWorkbench: command,
@@ -266,87 +348,7 @@ async function campaign(
                 failedUsage = (result["scan"] as JsonObject)["usage"];
               return result;
             },
-            createCodex: async (options) => {
-              const overrides = options.configOverrides ?? [];
-              const investigation = toolServer(overrides);
-              const progress = toolServer(overrides, "scan_progress");
-              const index = options.env?.["CODEX_SECURITY_LEAD_INDEX"];
-              const thread = (id: string, cwd: string) => ({
-                id,
-                async runStreamed(prompt: string) {
-                  if (investigation) {
-                    expect(progress).toBeUndefined();
-                    expect(options.env?.["CODEX_SECURITY_SCAN_DIR"]).toBe(cwd);
-                    if (!index) {
-                      inventory = { id, cwd };
-                      if (inventoryFailure)
-                        return { events: inventoryFailure(id) };
-                      await recordTurnUsage(home, id, cwd);
-                      await prepareDependencies(investigation, cwd, repository);
-                      return { events: completedEvents(id) };
-                    }
-                    reviewDirectory = dirname(index);
-                    try {
-                      expect(inventory).toEqual({ id, cwd });
-                      expect(isWithin(cwd, index)).toBe(false);
-                      launch.leads = {
-                        review: prompt,
-                        reports: await readReports(index, overrides),
-                      };
-                      expect(
-                        await investigation("submit_lead_findings", {
-                          findings: [],
-                        }),
-                      ).toBe(true);
-                      submitted.resolve();
-                    } catch (error) {
-                      submitted.reject(error);
-                    }
-                    return { events: completedEvents(id) };
-                  }
-                  expect(index).toBeUndefined();
-                  expect(id).not.toBe(inventory?.id);
-                  expect(cwd).not.toBe(inventory?.cwd);
-                  const profile =
-                    options.nativeProfile &&
-                    join(
-                      options.env!["CODEX_HOME"]!,
-                      options.nativeProfile + ".config.toml",
-                    );
-                  const providers = profile
-                    ? parse(await readFile(profile, "utf8"))["model_providers"]
-                    : undefined;
-                  launch ??= {
-                    threadId: id,
-                    config: options.config as JsonObject,
-                    providers,
-                    profile,
-                    prompt,
-                  };
-                  await writeSession(home, id, {}, { cwd });
-                  return {
-                    events: (async function* () {
-                      yield { type: "thread.started" as const, thread_id: id };
-                      if (progress) {
-                        expect(
-                          await progress("announce_review_team_size", {
-                            workers: 4,
-                          }),
-                        ).toBe(true);
-                        await submitted.promise;
-                      }
-                      throw new Error(interrupted);
-                    })(),
-                  };
-                },
-              });
-              return {
-                startThread: (options) =>
-                  thread("recipe-" + ++threads, options!.workingDirectory!),
-                resumeThread: (id, options) =>
-                  thread(id, options!.workingDirectory!),
-              };
-            },
+            createCodex,
           },
         ),
     });

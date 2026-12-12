@@ -1,13 +1,9 @@
 import { z } from "zod";
-import { inlineToml } from "./config.js";
 import type { DependencyResolution } from "./dependency-tools.js";
 import { errorMessage } from "./errors.js";
-import {
-  startInvestigationTools,
-  toolRegistry,
-} from "./exploitability/investigation-session.js";
 import { appendLeadFindings, type LeadDraft } from "./lead-findings.js";
 import { reviewLeads } from "./lead-review.js";
+import { startLeadTools, type LeadRun } from "./lead-tools.js";
 import { isRecord } from "./record.js";
 import { disabledComparisonFeatures } from "./scan-comparison.js";
 import { stageScanLeads, type ScanLeads } from "./scan-leads.js";
@@ -15,18 +11,13 @@ import { stageScanLeads, type ScanLeads } from "./scan-leads.js";
 const teamSize = z.strictObject({ workers: z.int().nonnegative() });
 
 type LeadTurn =
-  | { kind: "inventory" }
-  | { kind: "review" }
-  | { kind: "compare"; schema: object };
+  { kind: "inventory" | "review" } | { kind: "compare"; schema: object };
 
 interface LeadSession extends Omit<DependencyResolution, "run"> {
   context(): string;
   observedWorkers(): Promise<number>;
   warn(message: string): void;
-  run(
-    turn: LeadTurn,
-    ...args: Parameters<DependencyResolution["run"]>
-  ): Promise<string>;
+  run(turn: LeadTurn, ...args: Parameters<LeadRun>): Promise<string>;
 }
 
 /** Standard can send one count. Its tool never waits for or returns lead output. */
@@ -70,31 +61,18 @@ export async function startLeadTeam(
     });
     return pending;
   }
-  const bridge = await startInvestigationTools(async () =>
-    toolRegistry(
-      [
-        {
-          name: "announce_review_team_size",
-          description:
-            "Scan coordinator only. As soon as you choose your initial Standard review team, call once with the number of workers, including the independent reviewer and excluding yourself. Continue immediately.",
-          inputSchema: z.toJSONSchema(teamSize),
-          async run(args) {
-            void launch(teamSize.parse(args).workers);
-            return { acknowledged: true };
-          },
-        },
-      ],
-      reviewSignal,
-    ),
-  );
+  const bridge = await startLeadTools("standard", reviewSignal, {
+    name: "announce_review_team_size",
+    description:
+      "Scan coordinator only. As soon as you choose your initial Standard review team, call once with the number of workers, including the independent reviewer and excluding yourself. Continue immediately.",
+    inputSchema: z.toJSONSchema(teamSize),
+    async run(args) {
+      void launch(teamSize.parse(args).workers);
+      return { acknowledged: true };
+    },
+  });
   return {
-    overrides: [
-      `mcp_servers.scan_progress=${inlineToml({
-        url: bridge.url,
-        required: true,
-        default_tools_approval_mode: "approve",
-      })}`,
-    ],
+    overrides: bridge.overrides,
     onProgress(filesCompleted: number, item: unknown) {
       // Start on the coordinator's first reviewed file if it skipped the
       // announcement. Ignore the initial inventory and any shell output.
@@ -109,22 +87,18 @@ export async function startLeadTeam(
       const proposals = await launch();
       signal.throwIfAborted();
       if (!proposals.length) return false;
+      const overrides = [
+        'web_search="disabled"',
+        "mcp_servers={}",
+        ...Object.keys(disabledComparisonFeatures).map(
+          (key) => `features.${key}=false`,
+        ),
+      ];
       return appendLeadFindings(
         { ...draft, warn },
         proposals,
         (prompt, schema) =>
-          run(
-            { kind: "compare", schema },
-            prompt,
-            [
-              'web_search="disabled"',
-              "mcp_servers={}",
-              ...Object.keys(disabledComparisonFeatures).map(
-                (key) => `features.${key}=false`,
-              ),
-            ],
-            signal,
-          ),
+          run({ kind: "compare", schema }, prompt, overrides, signal),
       );
     },
     async close() {

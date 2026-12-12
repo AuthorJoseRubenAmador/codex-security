@@ -129,12 +129,15 @@ test("alert review appends distinct findings to Standard and seals both together
   await using tmp = await scopedTemporaryDirectory("codex-security-alerts-");
   const review = await standardDraft(tmp.path);
   const { scanDir, finding, repeated, distinct } = review;
+  const sibling = {
+    ...finding,
+    identity: { ...finding.identity, instance: "second-archive" },
+  };
   const lead = {
     ...finding,
     title: "A second archive entry point",
-    identity: { anchor: "second-entry-point" },
     locations: [{ path: "src/import.py", startLine: 8 }],
-    provenance: { source: "local_plugin", advisory: "EXAMPLE-1" },
+    provenance: { source: "local_plugin", lead: { ruleId: "OTHER" } },
   };
   const compare = mock(async (prompt: string) => {
     expect(prompt).toContain(repeated.title);
@@ -149,6 +152,7 @@ test("alert review appends distinct findings to Standard and seals both together
         { ...finding, title: lead.title },
         repeated,
         { ...distinct, title: finding.title },
+        sibling,
         lead,
         lead,
       ],
@@ -161,7 +165,12 @@ test("alert review appends distinct findings to Standard and seals both together
   expect(sealed.findings.findings).toEqual([
     review.standard,
     expect.objectContaining({ ...distinct, title: finding.title }),
-    expect.objectContaining(lead),
+    expect.objectContaining(sibling),
+    expect.objectContaining({
+      ...lead,
+      identity: { ...finding.identity, instance: expect.any(String) },
+      provenance: { ...lead.provenance, preservedIdentity: finding.identity },
+    }),
   ]);
   expect(await readFile(join(scanDir, "report.md"), "utf8")).toContain(
     lead.title,
@@ -273,30 +282,6 @@ test("a scoped caller survives when the original draft only cited an excluded li
   expect(sealed.findings.findings.map((row) => row.locations)).toEqual([
     caller.locations,
   ]);
-});
-
-test("independent reviewers can reuse an anchor at different sites or name distinct siblings", async () => {
-  await using tmp = await scopedTemporaryDirectory("codex-security-sibling-");
-  const review = await standardDraft(tmp.path);
-  const sibling = {
-    ...review.finding,
-    identity: { ...review.finding.identity, instance: "second-archive" },
-  };
-  const other = {
-    ...review.finding,
-    locations: [{ path: "src/upload.py", startLine: 4 }],
-    provenance: { source: "local_plugin", lead: { ruleId: "OTHER" } },
-  };
-  await appendLeadFindings(review, [sibling, other]);
-  const sealed = await review.seal();
-  expect(sealed.findings.findings.map((row) => row.identity)).toEqual([
-    review.standard.identity,
-    sibling.identity,
-    { ...review.finding.identity, instance: expect.any(String) },
-  ]);
-  expect(sealed.findings.findings[2]!.provenance?.["lead"]).toEqual({
-    ruleId: "OTHER",
-  });
 });
 
 test("an unsupported match keeps the candidate for custom validation on its own surface", async () => {

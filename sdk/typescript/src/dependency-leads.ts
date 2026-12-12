@@ -109,12 +109,9 @@ export async function matchDependencies(
           "UNRATED"
         ).toUpperCase();
         const symbols = affectedSymbols(entry);
-        if (
-          severity !== "CRITICAL" &&
-          severity !== "HIGH" &&
-          !(severity === "UNRATED" && symbols.length)
-        )
-          continue;
+        const highSeverity = severity === "CRITICAL" || severity === "HIGH";
+        const unratedWithSymbols = severity === "UNRATED" && symbols.length > 0;
+        if (!highSeverity && !unratedWithSymbols) continue;
         const affected = [...versions.values()].filter((pin) =>
           affectedByOsvEntry(ecosystem, pin.version, entry),
         );

@@ -48,6 +48,8 @@ test("lead citations resolve named SARIF extensions and reject conflicting refer
 
   const rule = { toolComponent, index: 0 };
   for (const result of [
+    { ruleId: "conflict", ruleIndex: 0 },
+    { rule: { index: 1 } },
     { rule: { toolComponent, index: 1, guid } },
     { rule: { ...rule, toolComponent: { index: 0, name: "scanner" } } },
     { rule: { ...rule, toolComponent: { name: "missing" } } },
@@ -105,7 +107,7 @@ test("lead reviewer can correct invalid submissions and cite original filtered a
     async run(prompt, overrides) {
       // 50% of three rounds up to two, including the reviewer.
       expect(prompt).toContain("Delegate 1 ");
-      const call = toolServer(overrides, "dependency_investigation")!;
+      const call = toolServer(overrides)!;
       const submit = (...findings: unknown[]) =>
         call("submit_lead_findings", { findings });
       for (const row of [

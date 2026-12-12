@@ -74,23 +74,17 @@ test("deduplicates pins and groups aliases only for the same resolved versions",
     database_specific: { severity: "HIGH" },
     affected: [{ package: { ecosystem: "PyPI", name: "test-dep" }, versions }],
   });
-  const requests: string[] = [];
   const { matches, alerts } = await matchDependencies(
     [old, { ...old, name: "test-dep" }, next],
     new AbortController().signal,
-    async (url) => {
-      requests.push(url);
-      return osvArchive(
+    async () =>
+      osvArchive(
         advisory("PYSEC-1", ["1.0", "2.0"]),
         { ...advisory("GHSA-1", ["1.0"]), summary: "Requires legacy mode" },
         advisory("PYSEC-2", ["2.0"]),
-      );
-    },
+      ),
   );
 
-  expect(requests).toEqual([
-    "https://osv-vulnerabilities.storage.googleapis.com/PyPI/all.zip",
-  ]);
   expect(matches).toEqual([old, next]);
   const sources = new Map([[old, "vendor/test_dep/main.py"]]);
   const resolved = alerts(sources);

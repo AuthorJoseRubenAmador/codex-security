@@ -612,33 +612,23 @@ describe("CodexSecurity orchestration", () => {
     }
   });
 
+  const decoderAlert = { message: { text: "Check the decoder." } };
+  function sarifInput(run: object) {
+    const tool = { driver: { name: "Example" } };
+    return JSON.stringify({ version: "2.1.0", runs: [{ tool, ...run }] });
+  }
+
   test("preflight rejects incomplete or external SARIF reports", async () => {
     const { root, repository } = await repositoryDirectories();
     const file = join(root, "report.sarif");
-    const tool = { driver: { name: "Example", rules: [{ id: "A" }] } };
-    const message = { text: "Check the decoder." };
     await using client = localClient().client;
     for (const report of [
-      { version: "2.0.0", runs: [] },
-      { version: "2.1.0", runs: [{ tool, results: [{}] }] },
-      {
-        version: "2.1.0",
-        runs: [{ tool, results: [{ message, ruleId: "B", ruleIndex: 0 }] }],
-      },
-      {
-        version: "2.1.0",
-        runs: [{ tool, results: [{ message, rule: { index: 1 } }] }],
-      },
-      {
-        version: "2.1.0",
-        runs: [{ tool, invocations: [{ executionSuccessful: false }] }],
-      },
-      {
-        version: "2.1.0",
-        runs: [{ tool, externalPropertyFileReferences: { results: [{}] } }],
-      },
+      JSON.stringify({ version: "2.0.0", runs: [] }),
+      sarifInput({ results: [{}] }),
+      sarifInput({ invocations: [{ executionSuccessful: false }] }),
+      sarifInput({ externalPropertyFileReferences: { results: [{}] } }),
     ]) {
-      await writeFile(file, JSON.stringify(report));
+      await writeFile(file, report);
       await expect(
         client.preflight(repository, { leadSources: [file] }),
       ).rejects.toThrow("Invalid SARIF 2.1.0");
@@ -8912,18 +8902,7 @@ if __name__ == "__main__":
     initGit(repository);
     await mkdir(join(root, "state"), { mode: 0o700 });
     const file = join(root, "report.sarif");
-    await writeFile(
-      file,
-      JSON.stringify({
-        version: "2.1.0",
-        runs: [
-          {
-            tool: { driver: { name: "Example" } },
-            results: [{ message: { text: "Check the decoder." } }],
-          },
-        ],
-      }),
-    );
+    await writeFile(file, sarifInput({ results: [decoderAlert] }));
     const turns: { prompt: string; progress: boolean }[] = [];
     const postScanPrompt = "Summarize the failure.";
     await using client = TestClient.withDependencies({
@@ -8972,20 +8951,14 @@ if __name__ == "__main__":
     );
     const file = join(dirs.root, "alerts.sarif");
     const options = { leadSources: [file] };
-    const tool = { driver: { name: "Example" } };
-    const result = { message: { text: "Check the decoder." } };
-    const report = (results: unknown[]) =>
-      JSON.stringify({ version: "2.1.0", runs: [{ tool, results }] });
-    await writeFile(file, report([{ ...result, baselineState: "absent" }]));
+    await writeFile(
+      file,
+      sarifInput({ results: [{ ...decoderAlert, baselineState: "absent" }] }),
+    );
     const standard = await start.run();
     const inactive = await start.run(options);
-    expect(inactive.prompt).toBe(standard.prompt);
-    expect(inactive.codex.env?.["CODEX_SECURITY_LEAD_INDEX"]).toBeUndefined();
-    expect(inactive.codex.configOverrides).toEqual(
-      standard.codex.configOverrides,
-    );
 
-    const active = report([result]);
+    const active = sarifInput({ results: [decoderAlert] });
     await writeFile(file, active);
     const { prompt, recipe, codex, thread } = await start.run(options);
     expect(recipe).toMatchObject({
@@ -9006,9 +8979,13 @@ if __name__ == "__main__":
     );
 
     const next = await start.run();
-    expect(next.prompt).toBe(standard.prompt);
-    expect(next.codex.env?.["CODEX_SECURITY_LEAD_INDEX"]).toBeUndefined();
-    expect(next.codex.configOverrides).toEqual(standard.codex.configOverrides);
+    for (const scan of [inactive, next]) {
+      expect(scan.prompt).toBe(standard.prompt);
+      expect(scan.codex.env?.["CODEX_SECURITY_LEAD_INDEX"]).toBeUndefined();
+      expect(scan.codex.configOverrides).toEqual(
+        standard.codex.configOverrides,
+      );
+    }
     expect(next.recipe).toEqual(standard.recipe);
   });
 

@@ -1,6 +1,7 @@
 import { promisify } from "node:util";
 import { gunzip } from "node:zlib";
 import { z } from "zod";
+import type { LeadRequest } from "./dependency-leads.js";
 
 const decompress = promisify(gunzip);
 const fraction = z.number().min(0).max(1);
@@ -10,13 +11,12 @@ const epss = z.object({
   percentile: fraction,
 });
 type EpssScores = Record<string, z.infer<typeof epss>>;
-type EpssFetch = (url: string, init: RequestInit) => Promise<Response>;
 
 // Use FIRST's previous complete UTC day. The bulk URL reveals no package or CVE IDs.
 export async function fetchEpss(
   cves: ReadonlySet<string>,
   signal: AbortSignal,
-  request: EpssFetch = fetch,
+  request: LeadRequest = fetch,
 ): Promise<EpssScores | undefined> {
   signal.throwIfAborted();
   if (!cves.size) return;

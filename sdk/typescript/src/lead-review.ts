@@ -1,16 +1,9 @@
 import { z } from "zod";
 import { contractHelper } from "./bundled-plugin.js";
 import { shellEnvironmentReference } from "./codex-prompt.js";
-import {
-  leadToolOverrides,
-  type DependencyResolution,
-} from "./dependency-tools.js";
 import { IncompleteScanError } from "./errors.js";
-import {
-  startInvestigationTools,
-  toolRegistry,
-} from "./exploitability/investigation-session.js";
 import type { DraftFinding } from "./lead-findings.js";
+import { startLeadTools, type LeadRun } from "./lead-tools.js";
 import { asRecord } from "./record.js";
 import type { LeadReport } from "./scan-leads.js";
 import { requiredText } from "./scanner-import.js";
@@ -22,46 +15,37 @@ const semanticIdentity = z.strictObject(
   "Provide finding.identity with an anchor and optional instance.",
 );
 
-const submission = z.strictObject({
-  findings: z.array(
-    z.strictObject({
-      report: z.string(),
-      run: z.int().nonnegative(),
-      result: z.int().nonnegative(),
-      ruleId: z.string().nullable(),
-      finding: z.partialRecord(
-        z.enum([
-          "ruleId",
-          "identity",
-          "title",
-          "summary",
-          "severity",
-          "confidence",
-          "taxonomy",
-          "locations",
-          "codeEvidence",
-          "rootCause",
-          "validation",
-          "attackPath",
-          "remediation",
-          "remediationTests",
-          "preventiveControls",
-        ]),
-        z.unknown(),
-      ),
-    }),
+const submittedFinding = z.strictObject({
+  report: z.string(),
+  run: z.int().nonnegative(),
+  result: z.int().nonnegative(),
+  ruleId: z.string().nullable(),
+  finding: z.partialRecord(
+    z.enum([
+      "ruleId",
+      "identity",
+      "title",
+      "summary",
+      "severity",
+      "confidence",
+      "taxonomy",
+      "locations",
+      "codeEvidence",
+      "rootCause",
+      "validation",
+      "attackPath",
+      "remediation",
+      "remediationTests",
+      "preventiveControls",
+    ]),
+    z.unknown(),
   ),
 });
+const submission = z.strictObject({ findings: z.array(submittedFinding) });
 
 function bindLead(
   reports: Map<string, LeadReport>,
-  {
-    report,
-    run,
-    result,
-    ruleId,
-    finding,
-  }: z.infer<typeof submission>["findings"][number],
+  { report, run, result, ruleId, finding }: z.infer<typeof submittedFinding>,
 ) {
   const input = reports.get(report);
   const alert = input?.runs[run]?.[result];
@@ -104,12 +88,14 @@ function bindLead(
   };
 }
 
-type Review = Pick<DependencyResolution, "run" | "signal"> & {
+interface Review {
+  run: LeadRun;
+  signal: AbortSignal;
   reports: Map<string, LeadReport>;
   percentage: string;
   standardWorkers: number;
   context: string;
-};
+}
 
 export async function reviewLeads({
   reports,
@@ -126,30 +112,23 @@ export async function reviewLeads({
   );
   const prompt = instructions(reports, team - 1, context);
   let findings: DraftFinding[] | undefined;
-  const bridge = await startInvestigationTools(async () =>
-    toolRegistry(
-      [
-        {
-          name: "submit_lead_findings",
-          description:
-            "After every delegated reviewer has finished, submit all confirmed findings once. Give the staged filename, zero-based run and result, original ruleId (null if absent), and inline semantic finding. Use an empty findings array if none.",
-          inputSchema: z.toJSONSchema(submission),
-          async run(args) {
-            const rows = submission
-              .parse(args)
-              .findings.map((row) => bindLead(reports, row));
-            const helper = await contractHelper();
-            if (findings) throw new Error("Lead findings already accepted.");
-            findings = helper.parseCurrentFindings(rows);
-            return { accepted: rows.length };
-          },
-        },
-      ],
-      signal,
-    ),
-  );
+  const bridge = await startLeadTools("leads", signal, {
+    name: "submit_lead_findings",
+    description:
+      "After every delegated reviewer has finished, submit all confirmed findings once. Give the staged filename, zero-based run and result, original ruleId (null if absent), and inline semantic finding. Use an empty findings array if none.",
+    inputSchema: z.toJSONSchema(submission),
+    async run(args) {
+      const rows = submission
+        .parse(args)
+        .findings.map((row) => bindLead(reports, row));
+      const helper = await contractHelper();
+      if (findings) throw new Error("Lead findings already accepted.");
+      findings = helper.parseCurrentFindings(rows);
+      return { accepted: rows.length };
+    },
+  });
   try {
-    await run(prompt, leadToolOverrides(bridge.url), signal);
+    await run(prompt, bridge.overrides, signal);
     signal.throwIfAborted();
     if (!findings)
       throw new IncompleteScanError(
@@ -185,7 +164,7 @@ function instructions(
   for (const [name, report] of reports) {
     if (!("hasScores" in report)) continue;
     paragraphs.push(
-      `For ${name}, use properties.advisories[].affected[].matches[] to locate the exact release. Check the local version metadata and trace the application's call to the affected implementation. Verify the specific advisory conditions, including options, guards and attacker-controlled values. Cite the package and release with evidence from both caller and implementation. Leave an alert unconfirmed if either link is missing. A version or symbol match alone is insufficient.`,
+      `For ${name}, use properties.advisories[].affected[].matches[] to locate the exact release. Check the local version metadata. Trace the application's call to the affected implementation and verify it loads that exact copy, accounting for overrides and patches. Verify the specific advisory conditions, including options, guards and attacker-controlled values. Cite the package and release with evidence from both caller and implementation. Leave an alert unconfirmed if either link is missing. A version or symbol match alone is insufficient.`,
     );
     if (report.hasScores)
       paragraphs.push(
