@@ -5,12 +5,47 @@ to act, you need to know who can trigger the bug through your application.
 The [two-caller example](README.md) shows why the same alert can have
 different consequences in two applications.
 
-## What did the extra reviewers find?
+## What happened with installed packages?
 
-Our main comparison tested the default 20% worker allowance on an
-earlier prototype. We compared it with Standard on the same branch
-and on upstream. We ran each setting five times on 15 apps. The
-estimates use replacement runs for the effort differences below.
+The [`--include-dependencies` workflow](../../sdk/typescript/docs/lead-scans.md#match-dependency-advisories)
+reads installed and vendored package metadata. With a 20% worker
+allowance, the extra team added **37 supported findings** across 30
+scans. The merge preserved all 568 ordinary reports. The combined
+scans scored **180 versus 163** for independent Standard runs, a 10%
+gain at 23% higher estimated cost.
+
+| Setting | Ordinary | Added | Total | High or critical | Distinct across runs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Upstream Standard | 143 | 0 | 143 | 76 | 118 |
+| Branch Standard | 163 | 0 | 163 | 83 | 143 |
+| Leads +20% | 143 | 37 | 180 | 113 | 149 |
+
+Why did 37 additions produce a gain of 17? The ordinary reviewers in
+guided scans earned credit for 20 fewer issues than the independent
+Standard scans. Each scan starts with a fresh plan.
+
+Across both runs, 28 distinct issues appeared only in the extra team’s
+credited findings. All 28 cited an advisory. Nine appeared in both runs.
+Of the 28, 22 affected availability.
+
+We ran the default twice on 15 apps and reused the corresponding
+Standard controls. The first pass scored 96 at 20% and 95 at 50%,
+versus 84 for Standard. We repeated only 20%, which scored 84 versus
+79. Across both passes, the default led on 10 of 15 apps. The gain was
+0.57 issues per scan (95% interval −1.20 to +2.07). The uncertainty
+includes a decline.
+
+We used these apps while developing the scanner. This follow-up changed
+both package discovery and how reviewers pass along evidence. It cannot
+isolate the effect of either change.
+
+## What did five runs on the earlier prototype show?
+
+The earlier prototype used a model to locate dependencies. Our main
+comparison tested the default 20% worker allowance against Standard
+on the same branch and on upstream. We ran each setting five times on
+the same 15 apps. The estimates use replacement runs for the effort
+differences below.
 
 **The extra team found 46 distinct issues that no ordinary team received
 credit for** in that comparison. Every one cited a dependency advisory.
@@ -67,19 +102,7 @@ Two checks show how these choices affect the three-setting comparison.
 - Giving zero credit to failed first attempts instead of counting their
   retries, 20% scored 454 versus 390 (+0.85, interval −0.23 to +1.84).
 
-### What changed with installed packages?
-
-The five-run prototype used a model to locate packages. The newer
-[`--include-dependencies` workflow](../../sdk/typescript/docs/lead-scans.md#match-dependency-advisories)
-reads installed and vendored metadata. We also changed how reviewers
-pass along evidence. We ran each setting once per app. The 20% team
-added 20 issues to 76 ordinary findings. The 50% team added 22 to 73.
-That gave **96 and 95 versus 84 for Standard**, at estimated cost
-increases of 18.5% and 34.9%. We reused the first Standard runs.
-The 20% gain was 0.80 issues per scan (95% interval −2.07 to +3.00).
-This comparison cannot isolate the effect of changing inventory.
-
-### How did we score the reports?
+## How did we score the reports?
 
 All settings used the same application snapshots, local dependency
 sources and fixed OSV and EPSS data. Scans used the same model with
@@ -90,10 +113,10 @@ run exploits. The scanner assigned severity. A separate check matched
 reports against 261 historical issues, which cannot credit new discoveries.
 
 Cost changes use the lower estimate for observed usage relative to
-prototype Standard. They exclude failed attempts. Some usage records
-were incomplete. The percentages in the setting names control the
-[worker allowance](../../sdk/typescript/docs/lead-scans.md). Actual
-spend depends on the work each team does.
+the same branch’s Standard runs. They exclude failed attempts. Some
+usage records were incomplete. The percentages control the
+[worker allowance](../../sdk/typescript/docs/lead-scans.md#size-the-leads-team).
+Actual spend depends on the work each team does.
 
 ## Earlier sandbox evaluation
 
