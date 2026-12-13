@@ -1,41 +1,99 @@
 # What does a second review add?
 
-A dependency alert names a vulnerable version. An application owner
-needs to know whether a user can trigger the flaw through a real call
-site. Can a separate team use those alerts to find bugs that ordinary
-review misses?
+A dependency alert tells you which version you have. To decide whether
+to act, you need to know who can trigger the bug through your application.
+The [two-caller example](README.md) shows why the same alert can have
+different consequences in two applications.
 
-## Source review on an earlier prototype
+## What did the extra reviewers find?
 
-We ran each setting once on the same 15 applications, with local
-dependency sources and fixed OSV and EPSS data. These 75 scans used
-the default reasoning effort with no benchmark time or cost cap. The
-prototype used a model to locate dependencies. The current
-[`--include-dependencies` workflow](../../sdk/typescript/docs/lead-scans.md#match-dependency-advisories)
-reads installed and vendored package metadata directly.
+Our main comparison tested the default 20% worker allowance on an
+earlier prototype. We compared it with Standard on the same branch
+and on upstream. We ran each setting five times on 15 apps. The
+estimates use replacement runs for the effort differences below.
 
-Two reviewers independently checked anonymized reports against source.
-Both had to agree that the application could trigger the issue. We
-counted duplicate reports once per scan. Severity came from the scanner.
+**The extra team found 46 distinct issues that no ordinary team received
+credit for** in that comparison. Every one cited a dependency advisory.
+Of the 41 absent from our historical reference list, 15 appeared in
+multiple runs. Fourteen of those affected availability. An issue missing
+from the list may already be publicly known.
 
-| Setting | Ordinary | Added by Leads | Total | High or critical | Estimated cost change |
+We counted a bug once per scan to measure how much a user could expect
+from one run. The default setting averaged **6.36 supported issues per
+scan**, compared with **5.20 for Standard**. Counting each bug only once
+across all five runs gave 278 distinct issues versus 253. The default
+had fewer matches against the historical list, 142 versus 149.
+
+### How much extra work is worthwhile?
+
+We also tested 50% and 100%, for 375 completed scans across five settings.
+**Added** counts supported issues absent from the same scan’s ordinary
+report. Compare **Total** with a separate Standard scan to see how much
+the whole report improved.
+
+| Setting | Ordinary | Added | Total | High or critical | Estimated cost change |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Upstream Standard | 75 | 0 | 75 | 39 | +11.3% |
-| Prototype Standard | 84 | 0 | 84 | 48 | Baseline |
-| Leads +20% | 80 | 22 | 102 | 56 | +9.6% |
-| Leads +50% | 57 | 17 | 74 | 48 | +36.8% |
-| Leads +100% | 82 | 26 | 108 | 65 | +41.7% |
+| Upstream Standard | 340 | 0 | 340 | 179 | +2.5% |
+| Prototype Standard | 390 | 0 | 390 | 200 | Baseline |
+| Leads +20% | 389 | 89 | 478 | 275 | +16.4% |
+| Leads +50% | 353 | 95 | 448 | 264 | +33.9% |
+| Leads +100% | 371 | 119 | 490 | 283 | +40.3% |
 
-At 20%, the extra team added 22 issues across 10 of 15 applications.
-The overall gain over a separate Standard scan was 18 because the
-ordinary team found four fewer issues. At 50%, the extra team added
-17 issues, yet the total fell below Standard. Each setting started a
-fresh scan, so ordinary findings can vary.
+The 100% team added 30 more issues than the 20% team, but the final
+reports differed by just 12 in total. Ordinary discovery varied across
+runs. At 50%, the extra team added more than at 20% and the overall
+score fell. We kept 20% as the default. We did not test whether the
+same number of extra reviewers without alerts would do as well.
 
-These counts measure source support. We did not reproduce exploits in
-this comparison. One run per application leaves considerable uncertainty.
-Cost changes use the lower estimate for recorded usage relative to
-prototype Standard. Some usage records were incomplete.
+In the original three-setting comparison, upstream scored 339,
+Standard scored 390 and 20% scored 477. When the reviewers grouped
+duplicates across all five settings, the upstream and 20% totals each
+rose by one. The count unique to the 20% team changed from 46 to 48.
+
+### How reliable is the difference?
+
+In the three-setting comparison, 20% led Standard on 13 of 15 apps.
+We averaged the five runs within each app and resampled whole apps 5,000 times.
+The gain was 1.16 issues per scan (95% interval +0.07 to +2.17).
+
+Three scans used a lower reasoning effort for some validation work.
+We retained the originals and used separate runs at the requested effort
+in the table. Two affected the Standard controls on one app. The third
+affected 100% on another app. We also retried nine failed scans.
+Two checks show how these choices affect the three-setting comparison.
+
+- Excluding the app with the two affected controls, 20% scored 441
+  versus 365 across 14 apps (+1.09 per scan, interval −0.07 to +2.16).
+- Giving zero credit to failed first attempts instead of counting their
+  retries, 20% scored 454 versus 390 (+0.85, interval −0.23 to +1.84).
+
+### What changed with installed packages?
+
+The five-run prototype used a model to locate packages. The newer
+[`--include-dependencies` workflow](../../sdk/typescript/docs/lead-scans.md#match-dependency-advisories)
+reads installed and vendored metadata. We also changed how reviewers
+pass along evidence. We ran each setting once per app. The 20% team
+added 20 issues to 76 ordinary findings. The 50% team added 22 to 73.
+That gave **96 and 95 versus 84 for Standard**, at estimated cost
+increases of 18.5% and 34.9%. We reused the first Standard runs.
+The 20% gain was 0.80 issues per scan (95% interval −2.07 to +3.00).
+This comparison cannot isolate the effect of changing inventory.
+
+### How did we score the reports?
+
+All settings used the same application snapshots, local dependency
+sources and fixed OSV and EPSS data. Scans used the same model with
+extra-high reasoning effort and no benchmark time or spending limit.
+Two independent reviewers checked anonymized reports against source.
+Both had to support the caller path and its consequences. We did not
+run exploits. The scanner assigned severity. A separate check matched
+reports against 261 historical issues, which cannot credit new discoveries.
+
+Cost changes use the lower estimate for observed usage relative to
+prototype Standard. They exclude failed attempts. Some usage records
+were incomplete. The percentages in the setting names control the
+[worker allowance](../../sdk/typescript/docs/lead-scans.md). Actual
+spend depends on the work each team does.
 
 ## Earlier sandbox evaluation
 
