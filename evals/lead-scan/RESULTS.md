@@ -5,7 +5,31 @@ to act, you need to know who can trigger the bug through your application.
 The [two-caller example](README.md) shows why the same alert can have
 different consequences in two applications.
 
-## What happened with installed packages?
+## Does advisory severity predict application impact?
+
+We compared two ways to assign the same 20% Leads allowance. Both
+started from installed packages and checked local source. The earlier
+version kept High and Critical advisories, plus unrated entries with
+affected functions. The new version considers every severity and uses
+Standard's threat model to choose which application paths to investigate.
+
+| Five scans per setting | Ordinary | Added | Added High or Critical | Total | Historical matches |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Earlier severity filter | 28 | 11 | 11 | 39 | 10 |
+| All severities with the threat model | 28 | 20 | 13 | 48 | 7 |
+
+Each setting ran once on the same five development apps. Both used eight
+Leads reviewers in total. Eight distinct additions came from newly
+eligible Moderate advisories and appeared nowhere else in this comparison.
+Six of the nine additional findings came from one app. The earlier
+version found more bugs on the frozen historical list.
+
+Dependency work cost about 34% more. Total estimated cost fell 11% because
+the ordinary teams happened to use fewer workers. A worker percentage
+does not fix token use. This pilot changed both the filter and the review
+instructions, so it cannot tell us which change helped more.
+
+## What happened with installed packages and the earlier filter?
 
 The [`--include-dependencies` workflow](../../sdk/typescript/docs/lead-scans.md#match-dependency-advisories)
 reads installed and vendored package metadata. With a 20% worker

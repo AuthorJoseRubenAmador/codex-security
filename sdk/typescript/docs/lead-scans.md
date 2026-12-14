@@ -30,15 +30,20 @@ cs scan . --include-dependencies --leads ../results.sarif --dry-run --json
 ## Run both reviews in parallel
 
 With usable alerts, Standard gets its usual prompt and one extra tool,
-`announce_review_team_size`. The coordinator sends only the planned worker
-count to the SDK. Only the Leads session receives the staged alerts. It runs in
-a separate session with the same scope and exclusions, without plugins,
-apps, web search or the scan workbench.
+`announce_review_team_size`. The coordinator sends its planned worker
+count to the SDK and continues reviewing the application. Only the Leads
+team sees the alerts. It runs in a separate session with the same scope
+and exclusions, without plugins, apps, web search or the scan workbench.
 
-If Standard skips the announcement, Leads starts when the coordinator
-first reports a reviewed file. The SDK warns and uses the number of
-workers it has seen so far. Without that progress update, Leads starts
-when Standard finishes. The original investigation deadline still applies.
+If Standard skips the announcement, the SDK counts the workers it has
+seen when the coordinator first reports a reviewed file, or when Standard
+finishes if it never reports progress. The SDK warns when it uses this count.
+
+For dependency alerts, Leads also waits for Standard's first available
+threat model. It uses the model to decide which packages to investigate
+first. If Standard finishes without a readable model, the SDK warns and
+starts the review without it. A SARIF-only review can start as soon as the
+worker count is available. The original investigation deadline still applies.
 
 If no alerts are usable, Standard runs as usual.
 
@@ -91,11 +96,10 @@ The SDK recognizes these forms of package metadata.
   `pom.properties` under `META-INF/maven`, including inside JARs.
 
 Packages with missing or unrecognized metadata can go undetected.
-For each exact release, the scanner checks the publisher's
-`database_specific.severity` label on the affected package or advisory.
-High and Critical labels qualify. Without a label, an entry qualifies
-only if it names affected functions. The scanner does not calculate a
-severity label from a CVSS vector.
+The scanner includes active OSV advisories for each affected release
+at every severity, including unrated entries. A Moderate advisory for
+a decoder on a public upload path can matter more to your application
+than a Critical advisory in a tool used only during development.
 
 The scanner downloads public archives by ecosystem from
 `osv-vulnerabilities.storage.googleapis.com` and matches versions locally.
@@ -137,7 +141,13 @@ reviews there.
 cs scan . --path src/uploads --include-dependencies
 ```
 
-### Prioritize dependency alerts with EPSS
+### How Leads prioritizes dependencies
+
+The coordinator uses the repository's threat model to identify the
+application's most security-critical paths. It checks which dependencies
+those paths actually call and prioritizes their advisories when assigning
+work. The model guides the order of review. It does not exclude alerts.
+More matches can increase token use even with the same worker allowance.
 
 For dependency leads with CVEs, the scanner downloads the previous UTC
 day's [FIRST EPSS file](https://github.com/empiricalsec/epss_scores)

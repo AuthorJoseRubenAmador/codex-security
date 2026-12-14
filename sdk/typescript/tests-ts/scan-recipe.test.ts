@@ -328,6 +328,17 @@ async function campaign(
                     workers: 4,
                   }),
                 ).toBe(true);
+                // The coordinator can choose the team before saving its model.
+                if (inventory) {
+                  await writeJson(join(cwd, "scan-manifest.json"), {
+                    scan: {
+                      threatModel: { summary: "Test boundary in the decoder" },
+                      reviewState: {
+                        privateNote: "Standard-only review notes",
+                      },
+                    },
+                  });
+                }
                 await submitted.promise;
               }
               throw new Error(interrupted);
@@ -645,6 +656,9 @@ test("mixed leads share an inventory and review session separate from Standard, 
   expect(launch.prompt).not.toContain(cve);
   expect(launch.prompt).not.toContain("200%");
   const { reports, review } = launch.leads!;
+  expect(review).toContain("Test boundary in the decoder");
+  expect(review).not.toContain("Standard-only review notes");
+  expect(launch.prompt).not.toContain("Test boundary in the decoder");
   // Eight supplementary investigators, including the lead reviewer.
   expect(review).toContain("Delegate 7");
   expect(reports).toHaveLength(2);

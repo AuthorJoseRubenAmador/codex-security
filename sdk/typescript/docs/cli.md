@@ -1391,7 +1391,7 @@ cs scan . --include-dependencies --on-lead-resolution-failure=fail
 cs scan . --include-dependencies --leads ../results.sarif --dry-run --json
 ```
 
-When usable alerts remain, Standard reports only its planned worker count.
+When usable alerts remain, Standard announces its planned worker count.
 The SDK starts a separate Leads team in parallel. If Standard omits the
 count, the SDK warns and uses the [observed worker count](lead-scans.md#run-both-reviews-in-parallel)
 when Standard first reports a reviewed file or finishes.
@@ -1406,6 +1406,9 @@ change a Standard finding.
 With `--include-dependencies`, Codex reads exact versions from
 [installed and vendored packages](lead-scans.md#match-dependency-advisories)
 in the checkout. It skips lockfiles and never downloads or installs packages.
+Leads considers matches at every severity, including unrated advisories.
+It uses Standard's first available threat model to
+[prioritize dependencies](lead-scans.md#how-leads-prioritizes-dependencies).
 Setup, both reviews and matching share `--max-cost`. The `--max-time`
 allowance starts after setup.
 

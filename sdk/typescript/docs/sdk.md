@@ -228,7 +228,7 @@ in the checkout and matches them against OSV. An agent looks for
 only for matched versions.
 Setup, both reviews and matching share `maxCostUsd`. The `maxTimeMinutes`
 allowance starts after setup. The scanner downloads advisories and optional
-[EPSS scores](lead-scans.md#prioritize-dependency-alerts-with-epss). It
+[EPSS scores](lead-scans.md#how-leads-prioritizes-dependencies). It
 never downloads or installs packages.
 
 After setup, `onDependencySources` reports distinct package versions found
@@ -239,8 +239,10 @@ By default, `run()` skips versions without source and lists them through
 `onWarning`. Set `onLeadResolutionFailure` to `"fail"` to stop before
 Standard discovery if any match lacks source.
 
-When usable alerts remain, Standard sends the SDK only its planned worker
-count. The [Leads team](lead-scans.md#size-the-leads-team) runs in parallel.
+When usable alerts remain, Standard announces its planned worker count.
+The [Leads team](lead-scans.md#size-the-leads-team) runs in parallel.
+For dependency matches at any severity, it uses Standard's first available
+threat model to prioritize packages on security-critical paths.
 With 10 Standard workers, `"20%"` allows a Leads coordinator and one worker.
 Use `"0%"` for the Leads coordinator to review alerts alone. If Standard
 omits the count, `onWarning` reports the observed worker count the SDK

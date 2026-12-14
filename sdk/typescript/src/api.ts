@@ -3744,6 +3744,7 @@ export class CodexSecurity {
         const { startLeadTeam } = await import("./lead-team.js");
         let leadThreadId: string | undefined;
         leadTeam = await startLeadTeam(leads, reports, {
+          standardScanDir: scanDir,
           repository: repo,
           scanDir: work,
           scope: reviewTarget,
