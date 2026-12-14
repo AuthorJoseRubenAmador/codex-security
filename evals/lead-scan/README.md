@@ -6,8 +6,8 @@ different accounts use that renderer together.
 Compare Standard scans with and without
 [`--leads`](../../sdk/typescript/docs/lead-scans.md) on both callers.
 The supplied SARIF report lets you test the callers without installing
-the dependency. The [benchmark](RESULTS.md) covers automatic dependency
-review.
+the dependency. See the [results and evaluation guide](RESULTS.md) for
+the expected behavior and how to test automatic dependency review.
 
 ## Check the pair offline
 
@@ -86,5 +86,5 @@ body in the explanation. An alert on its own cannot show that another
 account saw private data. Check [`provenance.lead`](../../sdk/typescript/docs/lead-scans.md#read-the-combined-report)
 to see which extra findings came from the SARIF report.
 
-These two callers illustrate one mechanism. The
-[benchmark](RESULTS.md) covers complete application scans.
+To evaluate a real application, [compare repeated scans](RESULTS.md#how-to-measure-the-benefit-on-your-own-application)
+with and without `--include-dependencies`.
